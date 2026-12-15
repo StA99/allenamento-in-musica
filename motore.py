@@ -59,9 +59,16 @@ def carica_catalogo(cartella=CARTELLA):
     return catalogo, totale
 
 
+def parole_per_tag(testo):
+    gruppi = {}
+    for parola in re.findall(r"[^\W\d_]+", testo.casefold()):
+        if parola in TAG_TESTO:
+            gruppi.setdefault(TAG_TESTO[parola], set()).add(parola)
+    return gruppi
+
+
 def estrai_tag(testo):
-    parole = re.findall(r"[^\W\d_]+", testo.casefold())
-    return {TAG_TESTO[parola] for parola in parole if parola in TAG_TESTO}
+    return set(parole_per_tag(testo))
 
 
 def tag_dello_sforzo(sforzo):
@@ -81,7 +88,8 @@ def coseno(tag_a, tag_b):
 
 
 def raccomanda(catalogo, testo, sforzo):
-    richiesti = estrai_tag(testo)
+    gruppi = parole_per_tag(testo)
+    richiesti = set(gruppi)
     atmosfera = tag_dello_sforzo(sforzo)
     migliore = None
     for brano in catalogo:
@@ -96,4 +104,18 @@ def raccomanda(catalogo, testo, sforzo):
             migliore = {**brano, "punteggio": punteggio, "coseno": somiglianza,
                         "tag_in_comune": [NOMI_TAG[tag] for tag in sorted(richiesti & tag_brano)],
                         "atmosfera": NOMI_TAG[atmosfera] if compatibile else ""}
+    if migliore is not None:
+        tag_brano = set(migliore["tag"])
+        quota = 0.6 / sqrt(len(richiesti) * len(tag_brano)) if richiesti and tag_brano else 0.0
+        peso_sforzo = 0.4 if richiesti else 1.0
+        migliore["spiegazione"] = {
+            "righe": [{"parole": sorted(gruppi[tag]), "tag": NOMI_TAG[tag],
+                       "punti": quota if tag in tag_brano else 0.0}
+                      for tag in sorted(richiesti)],
+            "tag_brano": [NOMI_TAG.get(tag, tag) for tag in sorted(tag_brano)],
+            "sforzo": sforzo,
+            "tag_sforzo": NOMI_TAG[atmosfera],
+            "testo": 0.6 * migliore["coseno"],
+            "bonus": peso_sforzo if atmosfera in tag_brano else 0.0,
+        }
     return migliore
