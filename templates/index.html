@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Allenamento in musica</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='stile.css') }}">
+  <style>
+    .spiegazione { margin-top: 14px; border-top: 1px solid #c4d2ca; overflow-wrap: anywhere; }
+    .spiegazione > summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 700; color: #145749; }
+    .spiegazione ul { padding-inline-start: 1.25rem; }
+    .spiegazione li + li { margin-top: 4px; }
+  </style>
 </head>
 <body>
 <main>
@@ -33,6 +39,28 @@
     {% if brano.tag_in_comune %}<p>Temi in comune: {{ brano.tag_in_comune | join(', ') }}.</p>{% endif %}
     {% if brano.atmosfera %}<p>Lo sforzo percepito corrisponde al tag «{{ brano.atmosfera }}».</p>{% endif %}
     {% if brano.url %}<a href="{{ brano.url }}" rel="noreferrer">Apri il brano su Jamendo</a>{% endif %}
+    {% if brano.spiegazione %}
+    {% set d = brano.spiegazione %}
+    {% macro punti(quota) -%}{{ ('%.2f' | format(quota * 100)) | replace('.', ',') }}{%- endmacro %}
+    <details class="spiegazione">
+      <summary>Come ha scelto il brano</summary>
+      <p><strong>{{ punti(brano.punteggio) }} su 100</strong>: {{ punti(d.testo) }} dal testo + {{ punti(d.bonus) }} dallo sforzo.</p>
+      {% if d.righe %}
+      <p>Il testo può dare fino a 60 punti, lo sforzo fino a 40. Il 60/40 indica i massimi, non i punti ottenuti.</p>
+      <p><strong>Parole riconosciute e tag</strong></p>
+      <ul>
+        {% for riga in d.righe %}
+        <li>{{ riga.parole | join(', ') }} → {{ riga.tag }}: <strong>+{{ punti(riga.punti) }}</strong> punti.</li>
+        {% endfor %}
+      </ul>
+      <p class="nota">Ripetizioni e parole che portano allo stesso tag contano una volta sola. I tag in comune danno lo stesso contributo: dipende da quanti tag ci sono nel testo e nel brano. I valori a schermo sono arrotondati.</p>
+      {% else %}
+      <p>Nessuna parola riconosciuta: il testo vale 0 e conta solo lo sforzo (fino a 100 punti).</p>
+      {% endif %}
+      <p><strong>Tag del brano:</strong> {{ d.tag_brano | join(', ') }}.</p>
+      <p><strong>Sforzo {{ d.sforzo }}/10:</strong> cerca il tag «{{ d.tag_sforzo }}», {% if d.bonus %}presente nel brano{% else %}assente dal brano{% endif %}: <strong>+{{ punti(d.bonus) }}</strong> punti.</p>
+    </details>
+    {% endif %}
   </section>
   {% endif %}
   <footer>MTG-Jamendo: {{ candidati }} brani con tag di atmosfera su {{ totale }} nel catalogo.</footer>
