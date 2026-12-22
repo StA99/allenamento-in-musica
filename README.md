@@ -4,7 +4,7 @@ Inserisci titolo o descrizione di un allenamento e indica lo sforzo percepito. I
 
 ## Avvio
 
-Servono Python 3.10 o successivo e una connessione per installare Flask e scikit-learn e scaricare i metadati. Dopo il primo avvio non serve internet per calcolare il risultato; serve per aprire il brano su Jamendo.
+Servono Python 3.10 o successivo e una connessione per installare FastAPI, Uvicorn e scikit-learn e scaricare i metadati. Dopo il primo avvio non serve internet per calcolare il risultato; serve per aprire il brano su Jamendo.
 
 ```sh
 python -m venv .venv
@@ -13,7 +13,7 @@ python -m venv .venv
 Attiva l'ambiente: `source .venv/bin/activate` su macOS/Linux oppure `.venv\Scripts\Activate.ps1` su PowerShell. Se il comando sul tuo sistema si chiama `python3` o `py`, usalo al posto di `python`.
 
 ```sh
-python -m pip install -r requirements.txt
+python -m pip install -r backend/requirements.txt
 python scarica_dati.py
 python -m unittest discover -s tests -v
 python app.py
@@ -22,18 +22,33 @@ python app.py
 Apri <http://127.0.0.1:5000>. I test automatici usano dati fittizi e funzionano anche senza scaricare il catalogo. Scorciatoia da terminale per controllare l'importazione dei dati veri:
 
 ```sh
-python -c "from motore import carica_catalogo; brani, totale = carica_catalogo(); print(len(brani), 'su', totale)"
+python -c "from backend.motore import carica_catalogo; brani, totale = carica_catalogo(); print(len(brani), 'su', totale)"
 ```
+
+## Struttura e collegamenti al corso
+
+Come nel [template della docente](https://github.com/ca-milla/interfacce-linguistiche-26/tree/main/template-progetto), `backend/main.py` fa da ponte con la pagina e `frontend/index.html` contiene l'interfaccia. Il CSS e lo script del modulo sono in `frontend/assets/`. Come nell'esempio, FastAPI serve i file statici e riceve JSON dal form con `fetch`. Il percorso locale `/api/consiglio` e i campi di input/output del form sono specifici di Ritmo. Tutto il calcolo resta in Python.
+
+| Parte di Ritmo | Da dove viene |
+| --- | --- |
+| `parole` | `re.findall` per trovare le parole, come nei notebook 1 (n-grammi) e 2 (valutazione dei modelli). Il pattern di Ritmo è diverso. Il notebook introduttivo sulla tokenizzazione mostra `casefold()` per ignorare le maiuscole. |
+| `parole_per_tag`, `tag_dello_sforzo`, `vettore` | Regole scritte a mano e vettori costruiti a partire da un vocabolario, come nel notebook 3 (classificazione). Qui contano presenza o assenza dei tag, non il numero di ripetizioni. |
+| `raccomanda` | Stessa funzione `cosine_similarity` del notebook 4 (embedding), applicata ai vettori binari dei tag. L'ordinamento per punteggio riprende un'operazione mostrata nel notebook 2, senza usare beam search né campionamento. |
+| Pesi, filtri, soglie e spareggio per data/orario | Regole di Ritmo, scritte con dizionari, insiemi, cicli e condizioni. Non sono un modello addestrato e non vengono dai notebook. |
+| `genera_risposta`, `prepara_riepilogo`, `punti_a_schermo` | Il punto d’ingresso `genera_risposta` segue il template; i campi del modulo, il riepilogo e la formattazione dei punti appartengono a Ritmo. Non cambiano come viene scelto il brano. |
+| Date, TSV e preparazione dati | La lettura e la validazione dei dati, l'import del catalogo e il download con controllo d'integrità erano già parti tecniche di Ritmo. Non vengono dagli esempi del corso. |
+
+I notebook sugli n-grammi, sul sampling e sui Transformer non sono usati per generare testo o predire il brano. Il progetto usa i tag del catalogo e il coseno, senza modelli neurali, testi delle canzoni o chiamate esterne durante la raccomandazione.
 
 ## Da dove arrivano i brani
 
-Lo script scarica due TSV da una revisione precisa del [repository MTG-Jamendo](https://github.com/MTG/mtg-jamendo-dataset), controlla l'integrità dei file e li mette in `data/`. `motore.py` legge le 55.609 righe dei brani nel catalogo e aggrega i tag `mood/theme`. Unisce con la tabella di titoli, artisti e URL per `TRACK_ID`. I 18.486 brani con tag di atmosfera e metadati completi sono i candidati per questa ricerca. Non si raggruppano i brani per titolo perché possono esistere omonimi.
+Lo script scarica due TSV da una revisione precisa del [repository MTG-Jamendo](https://github.com/MTG/mtg-jamendo-dataset), controlla l'integrità dei file e li mette in `data/`. `backend/motore.py` legge le 55.609 righe dei brani nel catalogo e aggrega i tag `mood/theme`. Unisce con la tabella di titoli, artisti e URL per `TRACK_ID`. I 18.486 brani con tag di atmosfera e metadati completi sono i candidati per questa ricerca. Non si raggruppano i brani per titolo perché possono esistere omonimi.
 
 Fonte: Bogdanov, Won, Tovstogan, Porter e Serra (2019), [*The MTG-Jamendo Dataset for Automatic Music Tagging*](https://mtg.github.io/mtg-jamendo-dataset/). I metadati sono [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/); l'uso in questo progetto è didattico e non commerciale. I tag sono assegnati da chi ha caricato i brani, non misure di energia. Non si scaricano MP3 e i TSV non vengono inclusi nei commit. Non serve alcun account o API Strava/Spotify.
 
 ## Come sceglie la canzone
 
-1. `motore.py` legge titolo e descrizione separatamente. `re.findall` (come nella lezione 1, con un pattern adattato) estrae le parole. Un piccolo dizionario associa per esempio «bosco» a `nature` e «ripetute» a `motivational`. Ripetere un tag nel campo non dà punti extra. Il sistema non interpreta negazioni o parole fuori dal dizionario.
+1. `backend/motore.py` legge titolo e descrizione separatamente. `re.findall` (come nella lezione 1, con un pattern adattato) estrae le parole. Un piccolo dizionario associa per esempio «bosco» a `nature` e «ripetute» a `motivational`. Ripetere un tag nel campo non dà punti extra. Il sistema non interpreta negazioni o parole fuori dal dizionario.
 2. La pertinenza viene prima: se c'è almeno un brano con un tag in comune con titolo o descrizione, tutti i brani senza tag in comune sono esclusi. I due campi valgono fino a 27,5 punti ciascuno. Le similarità sono calcolate separatamente con `cosine_similarity` di scikit-learn (lezione 4), su vettori binari dei tag. Un campo senza parole note è «non valutato» e la sua quota non viene trasferita.
 3. Lo sforzo vale 30 punti se il brano ha il tag `calm` (1–4), `positive` (5–6) o `energetic` (7–10) richiesto; altrimenti vale 0. Sono tag descrittivi, non misure audio. Se nessun brano è pertinente al testo, si prova con i soli brani con il tag dello sforzo; se non ci sono, il form spiega che non ha risultati.
 4. I 15 punti del ritmo restano inattivi: con distanza e durata positive si calcola la velocità media, ma per interpretarla manca un riferimento personale per sport. Il tipo di attività è stimato solo se il testo nomina uno sport riconosciuto senza ambiguità. La frequenza cardiaca è informativa e non assegna punti. Il massimo del punteggio base è oggi 85 su 100.
@@ -49,4 +64,4 @@ Fonte: Bogdanov, Won, Tovstogan, Porter e Serra (2019), [*The MTG-Jamendo Datase
 | Corsa nel bosco | Finale epico | 8 | Il tema resta pertinente, ma si cerca il tag energico. |
 | Allenamento | In città | 5 | Dizionario senza corrispondenze: ripiego sul tag positivo (30 punti). |
 
-Il pannello «Come ha scelto il brano» espone i punti effettivi e gli eventuali spareggi. `app.py` collega il form HTML al motore tramite Flask; il calcolo avviene in locale, senza inviare i dati dell'attività a servizi esterni.
+Il pannello «Come ha scelto il brano» espone i punti effettivi e gli eventuali spareggi. `backend/main.py` collega il form HTML al motore tramite FastAPI; il calcolo avviene in locale, senza inviare i dati dell'attività a servizi esterni.

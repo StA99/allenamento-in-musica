@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 from sklearn.metrics.pairwise import cosine_similarity
 
-from scarica_dati import CARTELLA
+from .scarica_dati import CARTELLA
 
 PREFISSO = "mood/theme---"
 TAG_TESTO = {
@@ -93,7 +93,10 @@ def parole_per_tag(testo):
     gruppi = {}
     for parola in parole(testo):
         if parola in TAG_TESTO:
-            gruppi.setdefault(TAG_TESTO[parola], set()).add(parola)
+            tag = TAG_TESTO[parola]
+            if tag not in gruppi:
+                gruppi[tag] = set()
+            gruppi[tag].add(parola)
     return gruppi
 
 
@@ -142,8 +145,10 @@ def temporalita(brano, data, orario):
     if orario is None:
         fascia = indizio("Orario", "", set(), titolo_brano, tag_brano)
     else:
-        _, nome, indizi = next(voce for voce in FASCE if orario.hour < voce[0])
-        fascia = indizio("Orario", nome, indizi, titolo_brano, tag_brano)
+        for limite, nome, indizi in FASCE:
+            if orario.hour < limite:
+                fascia = indizio("Orario", nome, indizi, titolo_brano, tag_brano)
+                break
     return [mese, fascia]
 
 
@@ -163,21 +168,43 @@ class Raccomandatore:
         if not self.catalogo:
             return None
         campi = [("Titolo", parole_per_tag(titolo)), ("Descrizione", parole_per_tag(descrizione))]
-        # Lezione 4: il coseno confronta i due vettori binari indipendenti con ogni brano.
-        coseni = cosine_similarity([self.vettore(gruppi) for _, gruppi in campi], self.matrice)
-        contestuali = [indice for indice, tag in enumerate(self.tag)
-                       if any(tag.intersection(gruppi) for _, gruppi in campi)]
-        candidati = contestuali or [indice for indice, tag in enumerate(self.tag) if atmosfera in tag]
+        tag_richiesti = set(campi[0][1]) | set(campi[1][1])
+        # Lezione 4: stesso coseno, una riga per campo e una colonna per brano.
+        vettori_testo = [self.vettore(gruppi) for nome, gruppi in campi]
+        coseni = cosine_similarity(vettori_testo, self.matrice)
+
+        contestuali = []
+        per_sforzo = []
+        punteggi = []
+        energie = []
+        for indice, tag in enumerate(self.tag):
+            if tag & tag_richiesti:
+                contestuali.append(indice)
+            energia = 0.0
+            if atmosfera in tag:
+                per_sforzo.append(indice)
+                energia = PESO_SFORZO
+            energie.append(energia)
+            testo = PESO_CAMPO * (coseni[0, indice] + coseni[1, indice])
+            punteggi.append(round(testo + energia, 12))
+
+        candidati = contestuali or per_sforzo
         if not candidati:
             return None
-        energie = [PESO_SFORZO if atmosfera in tag else 0.0 for tag in self.tag]
-        punteggi = [round(PESO_CAMPO * (a + b) + energia, 12)
-                    for a, b, energia in zip(*coseni, energie)]
         massimo = max(punteggi[indice] for indice in candidati)
         pari = [indice for indice in candidati if punteggi[indice] == massimo]
-        spareggi = {indice: temporalita(self.catalogo[indice], data, orario) for indice in pari}
-        priorita = {indice: sum(bool(dato["parola"]) for dato in dati) for indice, dati in spareggi.items()}
-        indice = min(pari, key=lambda i: (-priorita[i], self.catalogo[i]["id"]))
+        spareggi = {}
+        priorita = {}
+        ordinamento = []
+        for indice in pari:
+            brano = self.catalogo[indice]
+            indizi = temporalita(brano, data, orario)
+            spareggi[indice] = indizi
+            riscontri = sum(bool(indizio["parola"]) for indizio in indizi)
+            priorita[indice] = riscontri
+            ordinamento.append((-riscontri, brano["id"], indice))
+        # La lezione 2 ordina candidati per punteggio: qui si ordinano solo i pari.
+        _, _, indice = sorted(ordinamento)[0]
         tag_brano = self.tag[indice]
         campi_spiegati = [{
             "nome": nome, "punti": PESO_CAMPO * coseni[riga, indice],
@@ -186,15 +213,18 @@ class Raccomandatore:
                        "presente": tag in tag_brano} for tag, parole_tag in sorted(gruppi.items())],
         } for riga, (nome, gruppi) in enumerate(campi)]
         stesse_priorita = sum(n == priorita[indice] for n in priorita.values())
-        return {**self.catalogo[indice], "punteggio": massimo,
-                "tag_in_comune": [NOMI_TAG[tag] for tag in sorted(tag_brano & set().union(
-                    *(gruppi for _, gruppi in campi)))],
-                "atmosfera": NOMI_TAG[atmosfera] if energie[indice] else "",
-                "spiegazione": {
-                    "campi": campi_spiegati, "sforzo": sforzo, "bonus": energie[indice],
-                    "tag_sforzo": NOMI_TAG[atmosfera], "solo_sforzo": not contestuali,
-                    "tag_brano": [NOMI_TAG.get(tag, tag) for tag in sorted(tag_brano)],
-                    "ritmo": dati_ritmo(titolo, descrizione, distanza_km, durata_min),
-                    "pari": len(pari), "indizi": spareggi[indice],
-                    "indizi_influenti": len(pari) > stesse_priorita, "spareggio_id": stesse_priorita > 1,
-                }}
+        risultato = {}
+        for chiave, valore in self.catalogo[indice].items():
+            risultato[chiave] = valore
+        risultato["punteggio"] = massimo
+        risultato["tag_in_comune"] = [NOMI_TAG[tag] for tag in sorted(tag_brano & tag_richiesti)]
+        risultato["atmosfera"] = NOMI_TAG[atmosfera] if energie[indice] else ""
+        risultato["spiegazione"] = {
+            "campi": campi_spiegati, "sforzo": sforzo, "bonus": energie[indice],
+            "tag_sforzo": NOMI_TAG[atmosfera], "solo_sforzo": not contestuali,
+            "tag_brano": [NOMI_TAG.get(tag, tag) for tag in sorted(tag_brano)],
+            "ritmo": dati_ritmo(titolo, descrizione, distanza_km, durata_min),
+            "pari": len(pari), "indizi": spareggi[indice],
+            "indizi_influenti": len(pari) > stesse_priorita, "spareggio_id": stesse_priorita > 1,
+        }
+        return risultato
