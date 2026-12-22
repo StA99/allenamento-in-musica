@@ -1,9 +1,11 @@
 import unittest
+from datetime import date, time
+from math import sqrt
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app import crea_app
-from motore import carica_catalogo, coseno, estrai_tag, raccomanda, tag_dello_sforzo
+from motore import Raccomandatore, carica_catalogo, estrai_tag, tag_dello_sforzo
 
 CATALOGO = [
     {"id": "track_2", "titolo": "Sprint", "artista": "Esempio", "url": "", "tag": ["nature", "energetic"]},
@@ -12,11 +14,13 @@ CATALOGO = [
 
 
 class MotoreTest(unittest.TestCase):
-    def test_coseno(self):
-        self.assertEqual(coseno({"nature"}, {"nature"}), 1)
-        self.assertAlmostEqual(coseno({"nature"}, {"nature", "epic"}), 0.707107, places=6)
-        self.assertEqual(coseno({"epic"}, {"nature"}), 0)
-        self.assertEqual(coseno(set(), {"nature"}), 0)
+    def test_coseno_per_campo_e_peso_identico(self):
+        catalogo = [{"id": "a", "titolo": "Esempio", "tag": ["nature", "epic", "calm"]}]
+        risultato = Raccomandatore(catalogo).raccomanda("Bosco bosco", "Epico", 3)
+        campi = risultato["spiegazione"]["campi"]
+        self.assertAlmostEqual(campi[0]["punti"], 0.275 / sqrt(3))
+        self.assertAlmostEqual(campi[1]["punti"], 0.275 / sqrt(3))
+        self.assertAlmostEqual(risultato["punteggio"], .55 / sqrt(3) + .30)
 
     def test_tokenizzazione(self):
         self.assertEqual(estrai_tag("BOSCO, finale epico!"), {"nature", "epic"})
@@ -28,15 +32,71 @@ class MotoreTest(unittest.TestCase):
             tag_dello_sforzo(11)
 
     def test_stesso_testo_sforzo_diverso(self):
-        self.assertEqual(raccomanda(CATALOGO, "Corsa nel bosco", 2)["titolo"], "Bosco")
-        self.assertEqual(raccomanda(CATALOGO, "Corsa nel bosco", 8)["titolo"], "Sprint")
+        motore = Raccomandatore(CATALOGO)
+        self.assertEqual(motore.raccomanda("Corsa nel bosco", "", 2)["titolo"], "Bosco")
+        self.assertEqual(motore.raccomanda("Corsa nel bosco", "", 8)["titolo"], "Sprint")
+
+    def test_la_pertinenza_precede_lo_sforzo_e_gli_indizi(self):
+        catalogo = [{"id": "a", "titolo": "Alba di novembre", "tag": ["calm"]},
+                    {"id": "b", "titolo": "Sentiero", "tag": ["nature", "epic"]}]
+        risultato = Raccomandatore(catalogo).raccomanda("Bosco", "", 2, data=date(2026, 11, 18), orario=time(7))
+        self.assertEqual(risultato["id"], "b")
+        self.assertEqual(risultato["spiegazione"]["bonus"], 0)
 
     def test_solo_sforzo_e_nessun_risultato(self):
-        self.assertEqual(raccomanda(CATALOGO, "", 8)["punteggio"], 1)
-        self.assertIsNone(raccomanda(CATALOGO, "in città", 5))
+        motore = Raccomandatore(CATALOGO)
+        risultato = motore.raccomanda("", "in città", 8)
+        self.assertEqual(risultato["punteggio"], 0.30)
+        self.assertTrue(risultato["spiegazione"]["solo_sforzo"])
+        self.assertFalse(risultato["spiegazione"]["campi"][1]["valutato"])
+        self.assertIsNone(motore.raccomanda("in città", "", 5))
+        self.assertIsNone(Raccomandatore([]).raccomanda("Bosco", "", 2))
+
+    def test_se_non_ci_sono_corrispondenze_catalogo(self):
+        risultato = Raccomandatore(CATALOGO).raccomanda("Finale epico", "", 2)
+        self.assertTrue(risultato["spiegazione"]["solo_sforzo"])
+        self.assertTrue(risultato["spiegazione"]["campi"][0]["valutato"])
+        self.assertEqual(risultato["spiegazione"]["campi"][0]["punti"], 0)
 
     def test_parita_deterministica(self):
-        self.assertEqual(raccomanda(CATALOGO, "Bosco", 6)["id"], "track_1")
+        for ordine in (CATALOGO, CATALOGO[::-1]):
+            self.assertEqual(Raccomandatore(ordine).raccomanda("Bosco", "", 6)["id"], "track_1")
+
+    def test_gli_indizi_temporali_decidono_solo_la_parita(self):
+        catalogo = [{"id": "a", "titolo": "Tappeto", "tag": ["nature", "calm"]},
+                    {"id": "b", "titolo": "Alba di Novembre", "tag": ["nature", "calm"]},
+                    {"id": "c", "titolo": "Novembre", "tag": ["nature"]}]
+        motore = Raccomandatore(catalogo)
+        base = motore.raccomanda("Bosco", "", 3)
+        for parametri in ({"data": date(2026, 11, 18)}, {"orario": time(7)},
+                           {"data": date(2026, 11, 18), "orario": time(7)}):
+            risultato = motore.raccomanda("Bosco", "", 3, **parametri)
+            self.assertEqual(risultato["id"], "b")
+            self.assertEqual(risultato["punteggio"], base["punteggio"])
+            self.assertTrue(risultato["spiegazione"]["indizi_influenti"])
+        self.assertEqual(base["id"], "a")
+        self.assertTrue(base["spiegazione"]["spareggio_id"])
+
+    def test_indizi_per_parole_intere_e_tag(self):
+        catalogo = [{"id": "a", "titolo": "Albachiara", "tag": ["nature", "calm", "epic"]},
+                    {"id": "b", "titolo": "Senza titolo", "tag": ["nature", "calm", "dawn"]}]
+        motore = Raccomandatore(catalogo)
+        risultato = motore.raccomanda("Bosco", "", 3, orario=time(5))
+        self.assertEqual(risultato["id"], "b")
+        self.assertEqual(risultato["spiegazione"]["indizi"][1]["fonte"], "tag del brano")
+        self.assertEqual(motore.raccomanda("Bosco", "", 3, orario=time(4, 59))["id"], "a")
+
+    def test_velocita_non_entra_nella_classifica(self):
+        motore = Raccomandatore(CATALOGO)
+        rapida = motore.raccomanda("Corsa nel bosco", "", 3, distanza_km=10, durata_min=30)
+        lenta = motore.raccomanda("Corsa nel bosco", "", 3, distanza_km=5, durata_min=60)
+        self.assertEqual(rapida["id"], lenta["id"])
+        self.assertEqual(rapida["punteggio"], lenta["punteggio"])
+        self.assertEqual(rapida["spiegazione"]["ritmo"]["velocita"], 20)
+        self.assertEqual(rapida["spiegazione"]["ritmo"]["sport"], "corsa")
+        nullo = motore.raccomanda("Corsa e bici nel bosco", "", 3, distanza_km=0, durata_min=30)
+        self.assertIsNone(nullo["spiegazione"]["ritmo"]["velocita"])
+        self.assertTrue(nullo["spiegazione"]["ritmo"]["sport_ambiguo"])
 
     def test_importa_id_e_tag_su_colonne_multiple(self):
         with TemporaryDirectory() as temporanea:
@@ -63,6 +123,17 @@ class WebTest(unittest.TestCase):
         risposta = self.client.post("/", data={"titolo": "Corsa nel bosco", "sforzo": "8"})
         self.assertEqual(risposta.status_code, 200)
         self.assertIn("Sprint", risposta.text)
+
+    def test_risultato_spiega_punti_e_campi_non_validi(self):
+        dati = {"titolo": "Corsa nel bosco", "sforzo": "8", "data": "2026-02-30", "ora": "24:00",
+                "distanza": "NaN", "ore": "2", "minuti": "60", "battiti": "145"}
+        risposta = self.client.post("/", data=dati).text
+        self.assertIn("punti base", risposta)
+        self.assertIn("Non valutato: nessuna parola", risposta)
+        self.assertIn("15 punti inattivi", risposta)
+        self.assertIn("servono distanza e durata maggiori di zero", risposta)
+        self.assertIn("145 bpm", risposta)
+        self.assertNotIn("60/40", risposta)
 
     def test_input_non_valido(self):
         risposta = self.client.post("/", data={"sforzo": "11"})
