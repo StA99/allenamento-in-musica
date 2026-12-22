@@ -213,7 +213,9 @@ class Raccomandatore:
                        "presente": tag in tag_brano} for tag, parole_tag in sorted(gruppi.items())],
         } for riga, (nome, gruppi) in enumerate(campi)]
         stesse_priorita = sum(n == priorita[indice] for n in priorita.values())
-        risultato = self.catalogo[indice].copy()
+        risultato = {}
+        for chiave, valore in self.catalogo[indice].items():
+            risultato[chiave] = valore
         risultato["punteggio"] = massimo
         risultato["tag_in_comune"] = [NOMI_TAG[tag] for tag in sorted(tag_brano & tag_richiesti)]
         risultato["atmosfera"] = NOMI_TAG[atmosfera] if energie[indice] else ""
