@@ -35,7 +35,8 @@ Come nel [template della docente](https://github.com/ca-milla/interfacce-linguis
 | `parole_per_tag`, `tag_dello_sforzo`, `vettore` | Regole scritte a mano e vettori costruiti a partire da un vocabolario, come nel notebook 3 (classificazione). Qui contano presenza o assenza dei tag, non il numero di ripetizioni. |
 | `raccomanda` | Stessa funzione `cosine_similarity` del notebook 4 (embedding), applicata ai vettori binari dei tag. L'ordinamento per punteggio riprende un'operazione mostrata nel notebook 2, senza usare beam search né campionamento. |
 | Pesi, filtri, soglie e spareggio per data/orario | Regole di Ritmo, scritte con dizionari, insiemi, cicli e condizioni. Non sono un modello addestrato e non vengono dai notebook. |
-| Form, date, TSV e preparazione dati | La lettura e la validazione dei dati, l'import del catalogo e il download con controllo d'integrità sono parti tecniche del progetto, non codice copiato dagli esempi. |
+| `genera_risposta`, `prepara_riepilogo`, `punti_a_schermo` | Il punto d’ingresso `genera_risposta` segue il template; i campi del modulo, il riepilogo e la formattazione dei punti appartengono a Ritmo. Non cambiano come viene scelto il brano. |
+| Date, TSV e preparazione dati | La lettura e la validazione dei dati, l'import del catalogo e il download con controllo d'integrità erano già parti tecniche di Ritmo. Non vengono dagli esempi del corso. |
 
 I notebook sugli n-grammi, sul sampling e sui Transformer non sono usati per generare testo o predire il brano. Il progetto usa i tag del catalogo e il coseno, senza modelli neurali, testi delle canzoni o chiamate esterne durante la raccomandazione.
 
