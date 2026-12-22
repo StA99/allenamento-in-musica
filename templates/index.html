@@ -3,67 +3,267 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Allenamento in musica</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='stile.css') }}">
+  <meta name="description" content="Trova una canzone per il tuo allenamento con Ritmo.">
+  <title>Ritmo | La musica del tuo allenamento</title>
   <style>
-    .spiegazione { margin-top: 14px; border-top: 1px solid #c4d2ca; overflow-wrap: anywhere; }
-    .spiegazione > summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 700; color: #145749; }
-    .spiegazione ul { padding-inline-start: 1.25rem; }
-    .spiegazione li + li { margin-top: 4px; }
+    :root { color-scheme: light; --ink:#242428; --muted:#626373; --orange:#ff5100; --rust:#b63600; --peach:#feeee4; --line:#e5e5ed; --paper:#fff; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; display:flex; flex-direction:column; color:var(--ink); background:radial-gradient(ellipse min(92vw,960px) 580px at 100% 68px,#ff9658 0%,#ffd6bd 34%,#fff3eb 66%,#f7f7fa 100%); font:16px/1.5 system-ui,sans-serif; }
+    .container { width:100%; max-width:1168px; margin-inline:auto; padding-inline:20px; }
+    header,footer { background:var(--paper); }
+    header { border-bottom:1px solid #ebebf0; }
+    .masthead { display:flex; align-items:center; min-height:68px; }
+    .brand { display:inline-flex; align-items:center; gap:10px; font-size:27px; font-weight:850; letter-spacing:-.075em; }
+    .brand strong { color:var(--rust); }
+    .mark,.tile { display:grid; place-items:center; flex:none; }
+    .mark { width:36px; height:36px; border-radius:11px; background:var(--orange); color:#261309; }
+    .tile { width:40px; height:40px; border-radius:12px; background:var(--peach); color:var(--rust); }
+    svg { display:block; }
+    main { flex:1; padding-bottom:48px; }
+    .hero { padding:32px 0; }
+    h1,h2,h3,p { margin:0; }
+    h1 { font-weight:860; letter-spacing:-.074em; line-height:1.01; font-size:clamp(2.1rem,5.7vw,4.15rem); }
+    h1 span { display:block; color:var(--rust); }
+    .hero p { max-width:445px; margin-top:16px; line-height:1.6; color:var(--muted); }
+    .layout { display:grid; align-items:start; gap:20px; }
+    form,aside { display:grid; gap:16px; min-width:0; }
+    .progress { padding:13px 0 14px; font-size:.875rem; }
+    .progress-title { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+    .progress-title span { color:var(--muted); text-align:right; }
+    .steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; list-style:none; padding:0; margin:10px 0 0; }
+    .steps a { display:block; color:var(--muted); font-weight:550; border-top:6px solid #ebebf1; padding-top:5px; border-radius:6px 6px 0 0; text-decoration:none; }
+    .steps a:where(:hover,:focus-visible) { text-decoration:underline; }
+    .steps a[aria-current="step"] { border-color:#ffb48d; }
+    .steps a.done { border-color:var(--orange); }
+    .steps b { color:var(--rust); }
+    .card { min-width:0; padding:20px; border:1px solid var(--line); border-radius:20px; background:var(--paper); box-shadow:0 2px 6px #24242805; scroll-margin-top:18px; }
+    .card-head { display:flex; align-items:flex-start; gap:14px; margin-bottom:20px; }
+    h2 { font-size:1.25rem; line-height:1.3; letter-spacing:-.025em; }
+    .card-head p { color:var(--muted); font-size:.875rem; margin-top:3px; }
+    .fields,.split,.paired { display:grid; gap:16px; }
+    .paired { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .field { min-width:0; }
+    label,legend { display:block; font-size:.875rem; font-weight:620; margin-bottom:6px; }
+    small { color:var(--muted); font-size:.82em; font-weight:450; }
+    input:not([type="range"]),textarea { width:100%; min-width:0; min-height:44px; padding:10px 14px; border:1px solid #dcdce6; border-radius:12px; color:inherit; background:var(--paper); font:inherit; font-size:.875rem; }
+    input::placeholder,textarea::placeholder { color:var(--muted); opacity:1; }
+    textarea { display:block; min-height:78px; resize:vertical; }
+    input:not([type="range"]):hover,textarea:hover { border-color:#a8a9b6; }
+    :focus-visible { outline:2px solid var(--rust); outline-offset:3px; }
+    fieldset { border:0; padding:0; margin:0; min-width:0; }
+    .unit { position:relative; }
+    .unit span { position:absolute; right:13px; top:50%; transform:translateY(-50%); color:var(--muted); pointer-events:none; font-size:.875rem; }
+    .unit input { padding-right:62px; }
+    .effort { margin-top:20px; padding-top:16px; border-top:1px solid #eeeef2; }
+    .effort label { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .effort output { display:grid; min-width:35px; min-height:35px; place-items:center; border-radius:10px; background:var(--peach); color:var(--rust); font-weight:800; }
+    .effort input { display:block; width:100%; height:39px; margin:0; accent-color:var(--effort,var(--orange)); cursor:pointer; }
+    .ticks { display:flex; justify-content:space-between; margin:0 4px; font-size:.75rem; color:var(--muted); }
+    .effort-help { margin-top:12px; background:var(--peach); padding:11px 13px; border-radius:12px; font-size:.875rem; }
+    .effort-help p { margin-top:2px; color:#694c40; }
+    .actions { text-align:center; }
+    .actions p { color:var(--muted); font-size:.875rem; margin-top:8px; }
+    .submit,.listen { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:48px; border:0; border-radius:12px; padding:12px 18px; background:var(--orange); color:#261309; font:inherit; font-size:.9rem; font-weight:800; text-decoration:none; cursor:pointer; }
+    .submit { width:100%; }
+    .submit:hover,.listen:hover { background:#ff783b; }
+    .summary .card-head { align-items:center; gap:12px; margin-bottom:14px; }
+    .summary h2 { font-size:1.05rem; }
+    .summary .card-head p { margin-top:0; }
+    dl { margin:0; }
+    dl div { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px; padding:8px 0; border-top:1px solid #eeeef2; font-size:.875rem; }
+    dl div[hidden] { display:none; }
+    dt { display:flex; align-items:center; gap:10px; color:var(--muted); }
+    dd { margin:0; text-align:right; overflow-wrap:anywhere; font-weight:650; }
+    .tip { border:1px solid #f5ded0; border-radius:18px; padding:20px; background:#fff5ee; }
+    .tip svg { color:var(--rust); margin-bottom:10px; }
+    .tip h2 { font-size:.94rem; letter-spacing:0; }
+    .tip p { color:#694c40; font-size:.875rem; margin-top:5px; }
+    .result { margin-top:16px; max-width:100%; overflow-wrap:anywhere; }
+    .eyebrow { color:var(--rust); text-transform:uppercase; font-size:.78rem; letter-spacing:.07em; font-weight:800; margin-bottom:7px; }
+    .result h2 { font-size:clamp(1.5rem,3vw,2.2rem); }
+    .artist { color:var(--muted); margin:4px 0 12px; }
+    .listen { margin-top:14px; }
+    details { margin-top:18px; border-top:1px solid var(--line); font-size:.92rem; }
+    summary { min-height:44px; padding:11px 0; color:var(--rust); font-weight:750; cursor:pointer; }
+    details p + p { margin-top:8px; }
+    details ul { padding-inline-start:22px; }
+    .note { color:var(--muted); font-size:.875rem; }
+    .error { background:#fff2ed; border:1px solid #f2c7b9; border-radius:12px; margin-top:16px; padding:14px; color:#8f2d1f; font-weight:650; }
+    footer { border-top:1px solid #ebebf0; }
+    .foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 14px; padding-block:16px; color:var(--muted); font-size:.875rem; }
+    .foot .brand { color:var(--ink); font-size:19px; gap:0; }
+    @media(min-width:640px) { .container{padding-inline:32px} .hero{padding-block:44px 38px} .split{grid-template-columns:repeat(2,minmax(0,1fr))} .card:not(.summary){padding:24px} }
+    @media(min-width:1024px) { .layout{grid-template-columns:minmax(0,1fr) 304px;gap:24px} }
+    @media(max-width:390px) { .steps{gap:7px;font-size:.78rem} .hero p{font-size:.94rem} }
   </style>
 </head>
 <body>
-<main>
-  <p class="soprattitolo">Laboratorio di interfacce linguistiche</p>
-  <h1>Allenamento in musica</h1>
-  <p>Racconta com'è andata e trova una canzone da abbinare al tuo allenamento.</p>
-  <form method="post">
-    <label for="titolo">Titolo dell'allenamento <small>(facoltativo)</small></label>
-    <input id="titolo" name="titolo" maxlength="100" value="{{ titolo }}" placeholder="Es. Corsa nel bosco">
-    <label for="descrizione">Descrizione <small>(facoltativa)</small></label>
-    <textarea id="descrizione" name="descrizione" maxlength="500" rows="3" placeholder="Es. Ripetute in pista, finale epico">{{ descrizione }}</textarea>
-    <label for="sforzo">Quanto è stato faticoso?</label>
-    <select id="sforzo" name="sforzo" required aria-describedby="scala">
-      <option value="">Scegli da 1 a 10</option>
-      {% for n in range(1, 11) %}<option value="{{ n }}" {% if sforzo == n|string %}selected{% endif %}>{{ n }}</option>{% endfor %}
-    </select>
-    <p id="scala" class="nota">1 = sforzo minimo, 10 = sforzo massimo.</p>
-    <button type="submit">Trova una canzone</button>
-  </form>
-  {% if errore %}<p class="avviso" role="alert">{{ errore }}</p>{% endif %}
-  {% if brano %}
-  <section aria-labelledby="risultato" class="risultato">
-    <p class="soprattitolo">Brano consigliato</p>
-    <h2 id="risultato">{{ brano.titolo }}</h2>
-    <p>{{ brano.artista }}</p>
-    {% if brano.tag_in_comune %}<p>Temi in comune: {{ brano.tag_in_comune | join(', ') }}.</p>{% endif %}
-    {% if brano.atmosfera %}<p>Lo sforzo percepito corrisponde al tag «{{ brano.atmosfera }}».</p>{% endif %}
-    {% if brano.url %}<a href="{{ brano.url }}" rel="noreferrer">Apri il brano su Jamendo</a>{% endif %}
-    {% if brano.spiegazione %}
-    {% set d = brano.spiegazione %}
-    {% macro punti(quota) -%}{{ ('%.2f' | format(quota * 100)) | replace('.', ',') }}{%- endmacro %}
-    <details class="spiegazione">
-      <summary>Come ha scelto il brano</summary>
-      <p><strong>{{ punti(brano.punteggio) }} su 100</strong>: {{ punti(d.testo) }} dal testo + {{ punti(d.bonus) }} dallo sforzo.</p>
-      {% if d.righe %}
-      <p>Il testo può dare fino a 60 punti, lo sforzo fino a 40. Il 60/40 indica i massimi, non i punti ottenuti.</p>
-      <p><strong>Parole riconosciute e tag</strong></p>
-      <ul>
-        {% for riga in d.righe %}
-        <li>{{ riga.parole | join(', ') }} → {{ riga.tag }}: <strong>+{{ punti(riga.punti) }}</strong> punti.</li>
-        {% endfor %}
-      </ul>
-      <p class="nota">Ripetizioni e parole che portano allo stesso tag contano una volta sola. I tag in comune danno lo stesso contributo: dipende da quanti tag ci sono nel testo e nel brano. I valori a schermo sono arrotondati.</p>
-      {% else %}
-      <p>Nessuna parola riconosciuta: il testo vale 0 e conta solo lo sforzo (fino a 100 punti).</p>
+{% macro icona(nome, lato=18) -%}
+<svg width="{{ lato }}" height="{{ lato }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {% if nome == 'onda' %}<path d="M2 12h4l3-7 4 14 3-9 2 2h4"/>
+  {% elif nome == 'testo' %}<path d="M20.5 11.5a8 8 0 0 1-8.7 8l-5.6 1.2 1.3-3.1A8 8 0 1 1 20.5 11.5Z"/><path d="M9 11.5h6m-6 3h3"/>
+  {% elif nome == 'orologio' %}<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3.5 2"/>
+  {% elif nome == 'numeri' %}<path d="M4 19h16M6 15l4-4 4 2 5-7m-4 0h4v4"/>
+  {% elif nome == 'barre' %}<path d="M5 18v-4m4 4v-9m5 9v-6m5 6V5"/>
+  {% elif nome == 'strada' %}<path d="M8 8h8a2.5 2.5 0 0 0 0-5h-2M16 16H8a2.5 2.5 0 0 1 0-5h7m-5 5v4H5v-4z"/>
+  {% elif nome == 'fulmine' %}<path d="M13.5 2.5 5 13h6l-.5 8.5L19 11h-6z"/>
+  {% elif nome == 'cuffie' %}<path d="M4 14v-3a8 8 0 1 1 16 0v3M4 12h3v7H6a2 2 0 0 1-2-2v-5Zm16 0h-3v7h1a2 2 0 0 0 2-2v-5Z"/>
+  {% elif nome == 'nota' %}<path d="M9 18V5l11-2v12m-11 3a3 2.2 0 1 1-3-2.2c1.7 0 3 1 3 2.2Zm11-3a3 2.2 0 1 1-3-2.2c1.7 0 3 1 3 2.2Z"/>{% endif %}
+</svg>
+{%- endmacro %}
+{% macro punti(quota) -%}{{ ('%.2f' | format(quota * 100)) | replace('.', ',') }}{%- endmacro %}
+<header><div class="container masthead"><span class="brand"><span class="mark">{{ icona('onda',22) }}</span><span>ritmo<strong>.</strong></span></span></div></header>
+<main class="container">
+  <div class="hero">
+    <h1>Ogni allenamento <span>ha il suo ritmo.</span></h1>
+    <p>Dalla tua attività su Strava alla prossima canzone in cuffia. Raccontami come ti sei mosso, al resto penso io.</p>
+  </div>
+  <div class="layout">
+    <div>
+      <form id="allenamento" method="post">
+        <nav class="progress" aria-label="Il tuo percorso">
+          <div class="progress-title"><strong>Il tuo percorso</strong><span id="progresso" role="status">0 di 3 completati</span></div>
+          <ol class="steps"><li><a href="#racconto" aria-current="step"><b>01.</b> Com’è andata?</a></li><li><a href="#tempo"><b>02.</b> Quando?</a></li><li><a href="#numeri"><b>03.</b> I numeri</a></li></ol>
+        </nav>
+        <section id="racconto" class="card" aria-labelledby="titolo-racconto">
+          <div class="card-head"><span class="tile">{{ icona('testo') }}</span><div><h2 id="titolo-racconto">Com’è andata?</h2><p>Partiamo da qui: raccontami il tuo allenamento.</p></div></div>
+          <div class="fields">
+            <div class="field"><label for="titolo">Titolo</label><input id="titolo" name="titolo" maxlength="100" required value="{{ titolo }}" placeholder="Es. Corsa al parco"></div>
+            <div class="field"><label for="descrizione">Descrizione</label><textarea id="descrizione" name="descrizione" maxlength="500" rows="2" required placeholder="Es. Partenza tranquilla, poi ho accelerato negli ultimi minuti…">{{ descrizione }}</textarea></div>
+          </div>
+        </section>
+        <section id="tempo" class="card" aria-labelledby="titolo-tempo">
+          <div class="card-head"><span class="tile">{{ icona('orologio') }}</span><div><h2 id="titolo-tempo">Quando?</h2><p>Ogni allenamento ha il suo momento. Qual è stato il tuo?</p></div></div>
+          <div class="fields">
+            <div class="split">
+              <div class="field"><label for="data">Data</label><input id="data" name="data" type="date" value="{{ request.form.get('data', '') }}" required></div>
+              <div class="field"><label for="ora">Orario di inizio</label><input id="ora" name="ora" type="time" value="{{ request.form.get('ora', '') }}" required></div>
+            </div>
+            <fieldset><legend>Durata <small>(facoltativa)</small></legend><div class="paired">
+              <div class="field"><label for="ore">Ore</label><input id="ore" name="ore" type="number" min="0" max="999" step="1" placeholder="0" value="{{ request.form.get('ore', '') }}"></div>
+              <div class="field"><label for="minuti">Minuti</label><input id="minuti" name="minuti" type="number" min="0" max="59" step="1" placeholder="0" value="{{ request.form.get('minuti', '') }}"></div>
+            </div></fieldset>
+          </div>
+        </section>
+        <section id="numeri" class="card" aria-labelledby="titolo-numeri">
+          <div class="card-head"><span class="tile">{{ icona('numeri') }}</span><div><h2 id="titolo-numeri">I numeri</h2><p>Aggiungi i dati dell’allenamento e indica come ti è sembrato.</p></div></div>
+          <div class="split">
+            <div class="field"><label for="distanza">Distanza <span class="note">(km)</span></label><div class="unit"><input id="distanza" name="distanza" type="number" min="0" step="any" inputmode="decimal" placeholder="Es. 5,2" value="{{ request.form.get('distanza', '') }}" required><span aria-hidden="true">km</span></div></div>
+            <div class="field"><label for="battiti">Frequenza cardiaca media <small>(facoltativa)</small></label><div class="unit"><input id="battiti" name="battiti" type="number" min="1" max="250" step="1" inputmode="numeric" placeholder="Es. 145" value="{{ request.form.get('battiti', '') }}" aria-describedby="unita-battiti"><span id="unita-battiti">bpm</span></div></div>
+          </div>
+          <div class="effort">
+            <label for="sforzo">Sforzo percepito <output id="valore-sforzo" for="sforzo" aria-live="off">{{ sforzo if sforzo|int in range(1, 11) else '5' }}</output></label>
+            <input id="sforzo" name="sforzo" type="range" min="1" max="10" value="{{ sforzo if sforzo|int in range(1, 11) else '5' }}" aria-describedby="estremi-sforzo descrizione-sforzo">
+            <div class="ticks" id="estremi-sforzo">{% for n in range(1,11) %}<span{% if n not in (1,10) %} aria-hidden="true"{% endif %}>{{ n }}</span>{% endfor %}</div>
+            <div class="effort-help"><strong id="nome-sforzo">Scala da 1 a 10</strong><p id="descrizione-sforzo">Da nessuno sforzo a sforzo massimo.</p></div>
+          </div>
+        </section>
+        <div class="actions"><button type="submit" class="submit">{{ icona('nota') }} Scopri la tua canzone</button><p id="aiuto-invio">Completa i tre blocchi per scoprire la tua canzone.</p></div>
+      </form>
+      {% if errore %}<p class="error" id="esito" tabindex="-1" role="alert">{{ errore }}</p>{% endif %}
+      {% if brano %}
+      <section class="card result" id="esito" tabindex="-1" aria-labelledby="risultato">
+        <p class="eyebrow">Brano consigliato</p>
+        <h2 id="risultato">{{ brano.titolo }}</h2>
+        <p class="artist">{{ brano.artista }}</p>
+        {% if brano.tag_in_comune %}<p>Temi in comune: {{ brano.tag_in_comune | join(', ') }}.</p>{% endif %}
+        {% if brano.atmosfera %}<p>Tag compatibile con lo sforzo: {{ brano.atmosfera }}.</p>{% endif %}
+        {% if brano.url %}<a class="listen" href="{{ brano.url }}" rel="noreferrer">{{ icona('cuffie') }} Apri il brano su Jamendo</a>{% endif %}
+        {% if brano.spiegazione %}
+        {% set d = brano.spiegazione %}
+        <details>
+          <summary>Come ha scelto il brano</summary>
+          <p><strong>{{ punti(brano.punteggio) }} su 100</strong>: {{ punti(d.testo) }} dal testo + {{ punti(d.bonus) }} dallo sforzo.</p>
+          {% if d.righe %}
+          <p>Il testo può dare fino a 60 punti, lo sforzo fino a 40. Il 60/40 indica i massimi, non i punti ottenuti.</p>
+          <p><strong>Parole riconosciute e tag</strong></p>
+          <ul>{% for riga in d.righe %}<li>{{ riga.parole | join(', ') }} → {{ riga.tag }}: <strong>+{{ punti(riga.punti) }}</strong> punti.</li>{% endfor %}</ul>
+          <p class="note">Ripetizioni e parole che portano allo stesso tag contano una volta sola. I tag in comune danno lo stesso contributo. I valori a schermo sono arrotondati.</p>
+          {% else %}<p>Nessuna parola riconosciuta: il testo vale 0 e conta solo lo sforzo (fino a 100 punti).</p>{% endif %}
+          <p><strong>Tag del brano:</strong> {{ d.tag_brano | join(', ') }}.</p>
+          <p><strong>Sforzo {{ d.sforzo }}/10:</strong> cerca il tag «{{ d.tag_sforzo }}», {% if d.bonus %}presente nel brano{% else %}assente dal brano{% endif %}: <strong>+{{ punti(d.bonus) }}</strong> punti.</p>
+        </details>
+        {% endif %}
+      </section>
       {% endif %}
-      <p><strong>Tag del brano:</strong> {{ d.tag_brano | join(', ') }}.</p>
-      <p><strong>Sforzo {{ d.sforzo }}/10:</strong> cerca il tag «{{ d.tag_sforzo }}», {% if d.bonus %}presente nel brano{% else %}assente dal brano{% endif %}: <strong>+{{ punti(d.bonus) }}</strong> punti.</p>
-    </details>
-    {% endif %}
-  </section>
-  {% endif %}
-  <footer>MTG-Jamendo: {{ candidati }} brani con tag di atmosfera su {{ totale }} nel catalogo.</footer>
+    </div>
+    <aside aria-label="Riepilogo e suggerimenti">
+      <section class="card summary" aria-labelledby="titolo-riepilogo">
+        <div class="card-head"><span class="tile">{{ icona('barre') }}</span><div><h2 id="titolo-riepilogo">La tua attività</h2><p>Riepilogo in tempo reale</p></div></div>
+        <dl>
+          <div><dt>{{ icona('orologio',15) }} Durata</dt><dd id="riepilogo-durata">–</dd></div>
+          <div><dt>{{ icona('strada',15) }} Distanza</dt><dd id="riepilogo-distanza">–</dd></div>
+          <div id="riga-quando" hidden><dt>{{ icona('orologio',15) }} Quando</dt><dd id="riepilogo-quando"></dd></div>
+          <div id="riga-battiti" hidden><dt>{{ icona('onda',15) }} FC media</dt><dd id="riepilogo-battiti"></dd></div>
+          <div><dt>{{ icona('fulmine',15) }} Sforzo</dt><dd id="riepilogo-sforzo">{{ sforzo if sforzo|int in range(1, 11) else '5' }}/10</dd></div>
+        </dl>
+      </section>
+      <section class="tip" aria-labelledby="titolo-strava">{{ icona('cuffie',20) }}<h2 id="titolo-strava">Hai i dati su Strava?</h2><p>Apri la tua attività e riporta qui i dati. Non serve collegare il tuo account.</p></section>
+    </aside>
+  </div>
 </main>
+<footer><div class="container foot"><span class="brand">ritmo<strong>.</strong></span><span>La scelta usa titolo, descrizione e sforzo. Gli altri campi non influiscono sul brano.</span><span>MTG-Jamendo: {{ candidati }} brani con tag di atmosfera su {{ totale }}.</span></div></footer>
+<script>
+  // Solo interfaccia: la selezione del brano e i pesi restano nel motore Python.
+  const modulo = document.getElementById('allenamento');
+  const f = modulo.elements;
+  const passi = document.querySelectorAll('.steps a');
+  const scala = [
+    ['Nessuno sforzo', 'Movimenti delicati e minimi.'],
+    ['Estremamente facile', 'Movimenti leggeri e senza difficoltà.'],
+    ['Molto facile', 'Attività leggera, con attenzione alla tecnica.'],
+    ['Facile', 'Come un riscaldamento: puoi parlare senza affanno.'],
+    ['Piuttosto facile', 'Hai ancora tanta energia per continuare.'],
+    ['Un po’ difficile', 'Il fiato si accorcia e inizi a sentire la fatica.'],
+    ['Difficile', 'L’allenamento ti mette alla prova e il respiro si fa più intenso.'],
+    ['Molto difficile', 'Il cuore batte forte e il respiro è affannoso.'],
+    ['Estremamente duro', 'Sforzo molto intenso, con muscoli e fiato messi alla prova.'],
+    ['Sforzo massimo', 'Hai dato tutto e non hai più energie.']
+  ];
+  const numeroItaliano = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 6 });
+  function aggiornaRiepilogo() {
+    const blocchi = [f.titolo.value.trim() !== '' && f.descrizione.value.trim() !== '',
+      f.data.validity.valid && f.ora.validity.valid && f.ore.validity.valid && f.minuti.validity.valid,
+      f.distanza.validity.valid && f.battiti.validity.valid];
+    const corrente = blocchi.indexOf(false);
+    passi.forEach((passo, i) => {
+      passo.classList.toggle('done', blocchi[i]);
+      if (i === corrente) passo.setAttribute('aria-current', 'step');
+      else passo.removeAttribute('aria-current');
+    });
+    const stato = blocchi.filter(Boolean).length + ' di 3 completati';
+    const progresso = document.getElementById('progresso');
+    if (progresso.textContent !== stato) progresso.textContent = stato;
+    document.getElementById('aiuto-invio').textContent = corrente === -1
+      ? 'Tutto pronto. La scelta usa titolo, descrizione e sforzo.'
+      : 'Completa i tre blocchi per scoprire la tua canzone.';
+    const sforzo = Number(f.sforzo.value);
+    document.getElementById('valore-sforzo').value = sforzo;
+    f.sforzo.setAttribute('aria-valuetext', sforzo + ' su 10, ' + scala[sforzo - 1][0]);
+    document.getElementById('nome-sforzo').textContent = scala[sforzo - 1][0];
+    document.getElementById('descrizione-sforzo').textContent = scala[sforzo - 1][1];
+    f.sforzo.style.setProperty('--effort', sforzo <= 3 ? '#287f55' : sforzo >= 8 ? '#b52c21' : '#e54c09');
+    document.getElementById('riepilogo-sforzo').textContent = sforzo + '/10';
+    document.getElementById('riepilogo-distanza').textContent = f.distanza.validity.valid && f.distanza.value !== ''
+      ? numeroItaliano.format(f.distanza.valueAsNumber) + ' km' : '–';
+    const quando = [f.data.value.split('-').reverse().join('/'), f.ora.value].filter(Boolean).join(' · ');
+    document.getElementById('riga-quando').hidden = !quando;
+    document.getElementById('riepilogo-quando').textContent = quando;
+    const battiti = f.battiti.validity.valid ? f.battiti.value : '';
+    document.getElementById('riga-battiti').hidden = !battiti;
+    document.getElementById('riepilogo-battiti').textContent = battiti ? battiti + ' bpm' : '';
+    const h = Number(f.ore.value), m = Number(f.minuti.value);
+    document.getElementById('riepilogo-durata').textContent = f.ore.validity.valid && f.minuti.validity.valid && (f.ore.value !== '' || f.minuti.value !== '')
+      ? (h ? h + ' h ' + m + ' min' : m + ' min') : '–';
+  }
+  for (const campo of [f.titolo, f.descrizione]) {
+    campo.addEventListener('input', () => campo.setCustomValidity(campo.value && !campo.value.trim() ? 'Inserisci un testo, non solo spazi.' : ''));
+  }
+  modulo.addEventListener('input', aggiornaRiepilogo);
+  window.addEventListener('pageshow', aggiornaRiepilogo);
+  aggiornaRiepilogo();
+  const esito = document.getElementById('esito');
+  if (esito) esito.focus();
+</script>
 </body>
 </html>
