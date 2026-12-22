@@ -4,8 +4,10 @@ from math import sqrt
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from app import crea_app
-from motore import Raccomandatore, carica_catalogo, estrai_tag, tag_dello_sforzo
+from fastapi.testclient import TestClient
+
+from backend.main import crea_app
+from backend.motore import Raccomandatore, carica_catalogo, estrai_tag, tag_dello_sforzo
 
 CATALOGO = [
     {"id": "track_2", "titolo": "Sprint", "artista": "Esempio", "url": "", "tag": ["nature", "energetic"]},
@@ -116,28 +118,44 @@ class MotoreTest(unittest.TestCase):
 
 class WebTest(unittest.TestCase):
     def setUp(self):
-        self.client = crea_app(CATALOGO, 2).test_client()
+        self.client = TestClient(crea_app(CATALOGO))
+        self.addCleanup(self.client.close)
 
-    def test_form_e_post(self):
+    def test_css_e_javascript_sono_file_separati(self):
+        pagina = self.client.get("/").text
+        self.assertIn('href="/assets/stile.css"', pagina)
+        self.assertIn('src="/assets/ritmo.js"', pagina)
+        self.assertNotIn("<style>", pagina)
+        for risorsa in ("stile.css", "ritmo.js"):
+            self.assertEqual(self.client.get("/assets/" + risorsa).status_code, 200)
+
+    def test_form_e_api_locale(self):
         self.assertIn("Trova una canzone", self.client.get("/").text)
-        risposta = self.client.post("/", data={"titolo": "Corsa nel bosco", "sforzo": "8"})
+        self.assertEqual(self.client.get("/health").json(), {"status": "ok"})
+        risposta = self.client.post("/api/consiglio", json={"titolo": "Corsa nel bosco", "sforzo": "8"})
         self.assertEqual(risposta.status_code, 200)
-        self.assertIn("Sprint", risposta.text)
+        self.assertEqual(risposta.json()["brano"]["titolo"], "Sprint")
+        self.assertEqual(risposta.json()["brano"]["punteggio"], 0.494454364826)
 
     def test_risultato_spiega_punti_e_campi_non_validi(self):
         dati = {"titolo": "Corsa nel bosco", "sforzo": "8", "data": "2026-02-30", "ora": "24:00",
                 "distanza": "NaN", "ore": "2", "minuti": "60", "battiti": "145"}
-        risposta = self.client.post("/", data=dati).text
-        self.assertIn("punti base", risposta)
-        self.assertIn("Non valutato: nessuna parola", risposta)
-        self.assertIn("15 punti inattivi", risposta)
-        self.assertIn("servono distanza e durata maggiori di zero", risposta)
-        self.assertIn("145 bpm", risposta)
-        self.assertNotIn("60/40", risposta)
+        esito = self.client.post("/api/consiglio", json=dati).json()
+        spiegazione = esito["brano"]["spiegazione"]
+        self.assertFalse(spiegazione["campi"][1]["valutato"])
+        self.assertIsNone(spiegazione["ritmo"]["velocita"])
+        self.assertEqual(esito["attivita"], "145 bpm")
+
+    def test_arrotondamento_riepilogo_come_prima(self):
+        dati = {"titolo": "Corsa nel bosco", "sforzo": "8", "distanza": "7.5", "minuti": "40"}
+        esito = self.client.post("/api/consiglio", json=dati).json()
+        self.assertEqual(esito["brano"]["spiegazione"]["ritmo"]["velocita"], 11.25)
+        self.assertEqual(esito["valori"]["velocita"], "11,2")
 
     def test_input_non_valido(self):
-        risposta = self.client.post("/", data={"sforzo": "11"})
-        self.assertIn("Indica uno sforzo da 1 a 10.", risposta.text)
+        risposta = self.client.post("/api/consiglio", json={"sforzo": "11"}).json()
+        self.assertEqual(risposta["errore"], "Indica uno sforzo da 1 a 10.")
+        self.assertIsNone(risposta["brano"])
 
 
 if __name__ == "__main__":
