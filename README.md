@@ -4,7 +4,7 @@ Inserisci titolo o descrizione di un allenamento e indica lo sforzo percepito. I
 
 ## Avvio
 
-Servono Python 3.10 o successivo e una connessione per installare Flask e scaricare i metadati. Dopo il primo avvio non serve internet per calcolare il risultato; serve per aprire il brano su Jamendo.
+Servono Python 3.10 o successivo e una connessione per installare Flask e scikit-learn e scaricare i metadati. Dopo il primo avvio non serve internet per calcolare il risultato; serve per aprire il brano su Jamendo.
 
 ```sh
 python -m venv .venv
@@ -33,19 +33,20 @@ Fonte: Bogdanov, Won, Tovstogan, Porter e Serra (2019), [*The MTG-Jamendo Datase
 
 ## Come sceglie la canzone
 
-1. `motore.py` separa le parole del testo, ignora maiuscole e punteggiatura e traduce poche parole note nei tag del catalogo. Per esempio «bosco» → `nature` e «ripetute» → `motivational`. Non riconosce negazioni o sinonimi fuori dal dizionario.
-2. Usa la scala di sforzo 1–10 prevista negli appunti del progetto. Per questa prova, 1–4 → `calm`, 5–6 → `positive`, 7–10 → `energetic`. Sono soglie scelte per il prototipo, non una misura fisiologica.
-3. Calcola la similarità coseno fra i vettori binari dei tag: `tag in comune / sqrt(n. tag cercati × n. tag del brano)`. Se trova tag nel testo, il punteggio è `0,60 × coseno + 0,40 × compatibilità con lo sforzo` (1 se presente il tag, altrimenti 0). Se nessuna parola è riconosciuta usa solo lo sforzo. In caso di parità vince l'ID più piccolo; se nessun candidato fa punti, il form lo spiega.
+1. `motore.py` legge titolo e descrizione separatamente. `re.findall` (come nella lezione 1, con un pattern adattato) estrae le parole. Un piccolo dizionario associa per esempio «bosco» a `nature` e «ripetute» a `motivational`. Ripetere un tag nel campo non dà punti extra. Il sistema non interpreta negazioni o parole fuori dal dizionario.
+2. La pertinenza viene prima: se c'è almeno un brano con un tag in comune con titolo o descrizione, tutti i brani senza tag in comune sono esclusi. I due campi valgono fino a 27,5 punti ciascuno. Le similarità sono calcolate separatamente con `cosine_similarity` di scikit-learn (lezione 4), su vettori binari dei tag. Un campo senza parole note è «non valutato» e la sua quota non viene trasferita.
+3. Lo sforzo vale 30 punti se il brano ha il tag `calm` (1–4), `positive` (5–6) o `energetic` (7–10) richiesto; altrimenti vale 0. Sono tag descrittivi, non misure audio. Se nessun brano è pertinente al testo, si prova con i soli brani con il tag dello sforzo; se non ci sono, il form spiega che non ha risultati.
+4. I 15 punti del ritmo restano inattivi: con distanza e durata positive si calcola la velocità media, ma per interpretarla manca un riferimento personale per sport. Il tipo di attività è stimato solo se il testo nomina uno sport riconosciuto senza ambiguità. La frequenza cardiaca è informativa e non assegna punti. Il massimo del punteggio base è oggi 85 su 100.
+5. Solo a parità di punteggio base, il motore cerca un riscontro nel titolo del brano o nei suoi tag di atmosfera/tema: un indizio per il mese e uno per la fascia oraria. Vince chi ha più riscontri, poi l'ID più piccolo. Le fasce convenzionali sono notte (22:00–04:59), mattina (05:00–11:59), pomeriggio (12:00–17:59) e sera (18:00–21:59). Non sono orari astronomici. Date e orari mancanti o non validi sono ignorati. Non si cercano testi di canzoni e questi indizi non aggiungono punti al punteggio base.
 
-**Esempio da spiegare all'orale:** «Corsa nel bosco», sforzo 3. Il testo dà `[nature]`; un brano con `[nature, calm]` ha coseno `1 / sqrt(2) ≈ 0,71` e prende il bonus per `calm`, per un totale di circa `0,82`. A parità di testo, con sforzo 8 conta `energetic` al posto di `calm`. Il punteggio non è una probabilità e non usa l'audio.
+**Esempio da spiegare all'orale:** titolo «Corsa nel bosco», descrizione «Finale epico», sforzo 3. Per un brano ipotetico con `[nature, epic, calm]`, titolo e descrizione hanno ciascuno coseno `1 / sqrt(3) ≈ 0,577`: circa 15,88 punti per campo, più 30 per `calm`, per circa 61,75 punti base (il totale è calcolato prima degli arrotondamenti a schermo). Anche se un altro brano cita «novembre» nel titolo, può superarlo solo in caso di parità di punteggio base.
 
 ## Cosa provare
 
-| Titolo | Sforzo | Risultato da controllare |
-| --- | --- | --- |
-| Corsa nel bosco | 3 | L'interfaccia spiega i tag natura e calmo. |
-| Corsa nel bosco | 8 | Il brano cambia; compaiono natura ed energico. |
-| Ripetute in pista | 8 | Tag motivante ed energico. |
-| (vuoto) | 5 | Decide solo lo sforzo: tag positivo. |
+| Titolo | Descrizione | Sforzo | Risultato da controllare |
+| --- | --- | --- | --- |
+| Corsa nel bosco | Finale epico | 3 | Due contributi testuali separati e ricerca del tag calmo. |
+| Corsa nel bosco | Finale epico | 8 | Il tema resta pertinente, ma si cerca il tag energico. |
+| Allenamento | In città | 5 | Dizionario senza corrispondenze: ripiego sul tag positivo (30 punti). |
 
-`app.py` collega il form HTML al motore tramite Flask. Il form serve a capire se il risultato cambia in modo sensato prima di aggiungere sport, orario, durata, distanza, ritmo o playlist. La prossima scelta del gruppo è quali di questi campi modifichino il punteggio in modo spiegabile. Il template Moodle è un punto di partenza facoltativo; questo prototipo non lo incorpora.
+Il pannello «Come ha scelto il brano» espone i punti effettivi e gli eventuali spareggi. `app.py` collega il form HTML al motore tramite Flask; il calcolo avviene in locale, senza inviare i dati dell'attività a servizi esterni.
