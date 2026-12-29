@@ -2,7 +2,7 @@
 
 Inserisci titolo o descrizione di un allenamento e indica lo sforzo percepito. Il form chiama un backend Python che suggerisce un brano di MTG-Jamendo e mostra il motivo dell'abbinamento. È una prima versione per il Laboratorio di interfacce linguistiche, non il progetto finale.
 
-Il modulo è diviso in tre passi: il racconto, quando, i numeri (durata, distanza, battiti, sforzo). La barra «Il tuo percorso» in alto dice a che punto sei e ogni scheda compare quando la precedente è completa.
+Il modulo è un percorso in tre passi: il racconto, quando, i numeri (durata, distanza, battiti, sforzo). Si vede una scheda alla volta: «Avanti» porta al passo successivo e si attiva solo quando il passo è completo, «Indietro» torna al precedente senza perdere quello che hai scritto. La barra «Il tuo percorso» in alto dice a che punto sei e permette di tornare ai passi già completati.
 
 ## Avvio
 
@@ -98,4 +98,4 @@ Il terzo corpus è stato scritto dopo aver chiuso il dizionario, per controllare
 | Allenamento | Parole a caso | 5 | Dizionario senza corrispondenze: ripiego sul tag positivo (30 punti). |
 | Ripetute in pista | Fiato corto e cuore a mille | 9 | Parole delle ripetute e dello sforzo, brani energici. |
 
-Il pannello «Come ha scelto il brano» espone i punti effettivi, le parole riconosciute, gli eventuali spareggi e i parametri del brano scelto (genere, strumenti, durata, anno). Le schede del modulo compaiono una dopo l'altra: la seconda quando titolo e descrizione sono validi, la terza quando lo sono data e orario, e il pulsante finale quando il terzo passo è visibile. `backend/main.py` collega il form HTML al motore tramite FastAPI; il calcolo avviene in locale, senza inviare i dati dell'attività a servizi esterni.
+Il pannello «Come ha scelto il brano» espone i punti effettivi, le parole riconosciute, gli eventuali spareggi e i parametri del brano scelto (genere, strumenti, durata, anno). Le schede del modulo si vedono una alla volta: «Avanti» si attiva quando il passo è completo, il pulsante finale compare solo nel terzo passo, e tornando indietro i valori restano scritti. `backend/main.py` collega il form HTML al motore tramite FastAPI; il calcolo avviene in locale, senza inviare i dati dell'attività a servizi esterni.
