@@ -190,8 +190,8 @@ function mostraRisultato(brano, attivita, valori) {
     if (indizio.parola) return `${indizio.criterio}: ${indizio.nome} → «${indizio.parola}» nel ${indizio.fonte}.`;
     return `${indizio.criterio}: ${indizio.nome}, nessun riscontro nel titolo o nei tag.`;
   }));
-  if (d.spareggio_id) paragrafo('', 'Dopo gli indizi restano più brani: vince il primo per ID, sempre nello stesso ordine.', 'note');
-  if (valori.dizionario) paragrafo('Catalogo:', ` ${valori.dizionario.brani} brani con atmosfere, generi, strumenti, durata e anno di uscita. Il dizionario conosce ${valori.dizionario.parole} parole per ${valori.dizionario.tag} tag; atmosfere, generi e strumenti entrano nello stesso confronto, con peso pieno per le atmosfere e 0,6 per generi e strumenti.`);
+  if (d.spareggio_id) paragrafo('', 'Dopo gli indizi restano più brani: vince il più vicino al racconto nel suo insieme e, se sono ancora pari, si sceglie in base al testo scritto.', 'note');
+  if (valori.dizionario) paragrafo('Catalogo:', ` ${valori.dizionario.brani} brani con atmosfere, generi, strumenti, durata e anno di uscita. Il dizionario conosce ${valori.dizionario.parole} parole per ${valori.dizionario.tag} tag; il confronto guarda solo i tag chiesti dal racconto; atmosfere peso 1, generi e strumenti 0,6, il tema sport 0,25.`);
   paragrafo('', 'Le ripetizioni non aumentano il peso dello stesso tag all’interno di un campo. I valori a schermo sono arrotondati. Non vengono cercate parole nei testi delle canzoni.', 'note');
   byId('spiegazione').open = false;
   vistaModulo.hidden = true;
