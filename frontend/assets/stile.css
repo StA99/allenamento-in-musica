@@ -1538,4 +1538,10 @@
 .spiegazione p, .spiegazione ul { margin: .375rem 0; }
 .spiegazione ul { list-style: disc; padding-inline-start: 1.25rem; }
 .spiegazione .note { color: var(--color-muted); }
+.passo-azioni { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1.25rem; }
+.bottone-passo { min-height: 2.75rem; padding: .5rem 1.1rem; border: 1px solid #dddde5; border-radius: .75rem; background: #fff; font-size: .875rem; font-weight: 700; cursor: pointer; }
+.bottone-passo:hover { background: #f7f7fa; }
+.bottone-avanti { margin-left: auto; border-color: var(--color-accent); background: var(--color-accent); color: #261309; }
+.bottone-avanti:hover { background: #ff7637; }
+.bottone-passo:disabled { cursor: not-allowed; opacity: .55; background: #eeeef3; color: var(--color-muted); border-color: #eeeef3; }
 .errore-campo { margin-top: .375rem; color: #a92d21; font-size: .875rem; }
