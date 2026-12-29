@@ -173,8 +173,15 @@ def temporalita(brano, data, orario):
     return [mese, fascia]
 
 
+# "sport" è un tema che quasi ogni allenamento condivide: da solo non distingue un
+# brano dall'altro, quindi pesa meno delle altre atmosfere.
+PESI_TAG = {"sport": 0.25}
+
+
 def peso_tag(tag, atmosfere):
-    """Atmosfere contano 1, generi e strumenti 0,6: sono parametri più deboli."""
+    """Atmosfere contano 1, generi e strumenti 0,6, il tema sport 0,25."""
+    if tag in PESI_TAG:
+        return PESI_TAG[tag]
     return 1.0 if tag in atmosfere else 0.6
 
 
@@ -184,17 +191,19 @@ class Raccomandatore:
         self.tag = [set(brano["tag"]) for brano in catalogo]
         self.vocabolario = sorted({tag for lista in self.tag for tag in lista} | set(TAG_TESTO.values()))
         self.indice = {nome: posizione for posizione, nome in enumerate(self.vocabolario)}
+        self.atmosfere = {tag for brano in catalogo for tag in brano.get("atmosfere", brano["tag"])}
         self.matrice = np.zeros((len(catalogo), len(self.vocabolario)), dtype=np.float32)
         for riga, brano in enumerate(catalogo):
             atmosfere = set(brano.get("atmosfere", brano["tag"]))
             for tag in brano["tag"]:
                 self.matrice[riga, self.indice[tag]] = peso_tag(tag, atmosfere)
 
-    def vettore(self, tag):
-        vettore = np.zeros(len(self.vocabolario), dtype=np.float32)
-        for nome in tag:
-            if nome in self.indice:
-                vettore[self.indice[nome]] = 1.0
+    def vettore(self, tag, colonne):
+        """Vettore del testo sulle sole colonne chieste, con i pesi delle categorie."""
+        vettore = np.zeros(len(colonne), dtype=np.float32)
+        for posizione, nome in enumerate(colonne):
+            if nome in tag:
+                vettore[posizione] = peso_tag(nome, self.atmosfere)
         return vettore
 
     def raccomanda(self, titolo, descrizione, sforzo, *, data=None, orario=None):
@@ -203,14 +212,25 @@ class Raccomandatore:
             return None
         campi = [("Titolo", parole_per_tag(titolo)), ("Descrizione", parole_per_tag(descrizione))]
         tag_richiesti = set(campi[0][1]) | set(campi[1][1])
-        # Lezione 4: stesso coseno, una riga per campo e una colonna per brano.
-        vettori_testo = [self.vettore(gruppi) for nome, gruppi in campi]
-        coseni = cosine_similarity(vettori_testo, self.matrice)
+        # Lezione 4: stesso coseno, una riga per campo e una colonna per brano, ma solo
+        # sulle colonne dei tag che il racconto ha chiesto: così conta quanti di quei tag
+        # il brano ha davvero, non quanti tag in tutto possiede.
+        colonne = [nome for nome in sorted(tag_richiesti) if nome in self.indice]
+        if colonne:
+            vettori_testo = [self.vettore(gruppi, colonne) for nome, gruppi in campi]
+            coseni = cosine_similarity(vettori_testo, self.matrice[:, [self.indice[n] for n in colonne]])
+        else:
+            coseni = np.zeros((len(campi), len(self.catalogo)), dtype=np.float32)
+        # Somiglianza sull'intero profilo del brano: non dà punti, serve solo a scegliere
+        # fra i pari merito, così non vince sempre il primo ID.
+        vettori_pieni = [self.vettore(gruppi, self.vocabolario) for nome, gruppi in campi]
+        coseni_pieni = cosine_similarity(vettori_pieni, self.matrice)
 
         contestuali = []
         per_sforzo = []
         punteggi = []
         energie = []
+        somiglianze = []
         for indice, tag in enumerate(self.tag):
             if tag & tag_richiesti:
                 contestuali.append(indice)
@@ -221,6 +241,7 @@ class Raccomandatore:
             energie.append(energia)
             testo = PESO_CAMPO * (coseni[0, indice] + coseni[1, indice])
             punteggi.append(round(float(testo) + energia, 12))
+            somiglianze.append(round(float(coseni_pieni[0, indice] + coseni_pieni[1, indice]), 9))
 
         candidati = contestuali or per_sforzo
         if not candidati:
@@ -236,9 +257,17 @@ class Raccomandatore:
             spareggi[indice] = indizi
             riscontri = sum(bool(indizio["parola"]) for indizio in indizi)
             priorita[indice] = riscontri
-            ordinamento.append((-riscontri, brano["id"], indice))
+            ordinamento.append((-riscontri, -somiglianze[indice], brano["id"], indice))
         # La lezione 2 ordina candidati per punteggio: qui si ordinano solo i pari.
-        _, _, indice = sorted(ordinamento)[0]
+        # Restano pari merito anche dopo gli indizi: si sceglie in base al testo scritto,
+        # così racconti diversi non danno sempre lo stesso brano ma lo stesso racconto sì.
+        ordinati = sorted(ordinamento)
+        if len(ordinati) > 1 and ordinati[0][0] == ordinati[1][0] and ordinati[0][1] == ordinati[1][1]:
+            pari_merito = [riga for riga in ordinati if riga[0] == ordinati[0][0] and riga[1] == ordinati[0][1]]
+            scelta = sum(ord(carattere) for carattere in titolo + descrizione) % len(pari_merito)
+            indice = pari_merito[scelta][3]
+        else:
+            indice = ordinati[0][3]
         tag_brano = self.tag[indice]
         campi_spiegati = [{
             "nome": nome, "punti": PESO_CAMPO * float(coseni[riga, indice]),

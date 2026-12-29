@@ -21,9 +21,11 @@ class MotoreTest(unittest.TestCase):
         catalogo = [{"id": "a", "titolo": "Esempio", "tag": ["nature", "epic", "calm"]}]
         risultato = Raccomandatore(catalogo).raccomanda("Bosco bosco", "Epico", 3)
         campi = risultato["spiegazione"]["campi"]
-        self.assertAlmostEqual(campi[0]["punti"], 0.35 / sqrt(3))
-        self.assertAlmostEqual(campi[1]["punti"], 0.35 / sqrt(3))
-        self.assertAlmostEqual(risultato["punteggio"], .70 / sqrt(3) + .30)
+        # Il confronto usa solo i tag chiesti: qui titolo e descrizione ne chiedono uno
+        # ciascuno e il brano li ha entrambi, quindi il coseno è 1/sqrt(2) per campo.
+        self.assertAlmostEqual(campi[0]["punti"], 0.35 / sqrt(2))
+        self.assertAlmostEqual(campi[1]["punti"], 0.35 / sqrt(2))
+        self.assertAlmostEqual(risultato["punteggio"], .70 / sqrt(2) + .30)
 
     def test_il_massimo_e_centopunti(self):
         catalogo = [{"id": "a", "titolo": "Esempio", "tag": ["nature", "calm"],
@@ -176,7 +178,7 @@ class WebTest(unittest.TestCase):
         risposta = self.client.post("/api/consiglio", json={"titolo": "Corsa nel bosco", "sforzo": "8"})
         self.assertEqual(risposta.status_code, 200)
         self.assertEqual(risposta.json()["brano"]["titolo"], "Sprint")
-        self.assertAlmostEqual(risposta.json()["brano"]["punteggio"], 0.475, places=5)
+        self.assertAlmostEqual(risposta.json()["brano"]["punteggio"], 0.639549899101, places=5)
         self.assertEqual(risposta.json()["valori"]["dizionario"]["brani"], 2)
 
     def test_risultato_spiega_punti_e_campi_non_validi(self):
