@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import uvicorn
 
+from .dizionario import TAG_TESTO
 from .motore import Raccomandatore, carica_catalogo
 
 
@@ -92,17 +93,16 @@ def genera_risposta(dati, motore):
     data = valore_temporale(dati.data, r"[0-9]{4}-[0-9]{2}-[0-9]{2}", date.fromisoformat)
     orario = valore_temporale(dati.ora, r"[0-9]{2}:[0-9]{2}", time.fromisoformat)
     distanza, durata = dati_numerici(dati)
-    brano = motore.raccomanda(titolo, descrizione, int(dati.sforzo), data=data, orario=orario,
-                              distanza_km=distanza, durata_min=durata)
+    brano = motore.raccomanda(titolo, descrizione, int(dati.sforzo), data=data, orario=orario)
     if brano is None:
         return RispostaConsiglio(errore="Non ho trovato un brano compatibile. Prova a cambiare il racconto o lo sforzo.")
     spiegazione = brano["spiegazione"]
-    media = spiegazione["ritmo"]["velocita"]
     valori = {
         "totale": punti_a_schermo(brano["punteggio"]),
         "campi": [punti_a_schermo(campo["punti"]) for campo in spiegazione["campi"]],
         "sforzo": punti_a_schermo(spiegazione["bonus"]),
-        "velocita": f"{media:.1f}".replace(".", ",") if media is not None else "",
+        "dizionario": {"parole": len(TAG_TESTO), "tag": len(set(TAG_TESTO.values())),
+                       "brani": len(motore.catalogo)},
     }
     return RispostaConsiglio(brano=brano, attivita=prepara_riepilogo(dati, distanza, durata), valori=valori)
 
