@@ -23,6 +23,27 @@ const errori = {
   ore: 'Inserisci un numero intero da 0 a 999.', minuti: 'Inserisci un numero intero da 0 a 59.',
   distanza: 'Inserisci una distanza in km, anche 0.', battiti: 'Inserisci un valore intero da 1 a 250 bpm.'
 };
+const GRUPPI = [['titolo','descrizione'],['data','ora'],['ore','minuti','distanza','battiti']];
+const card = [byId('racconto'), byId('tempo'), byId('numeri')];
+let passo = 0;
+let statoBlocchi = [false, false, false];
+
+function mostraPasso(indice) {
+  passo = Math.max(0, Math.min(card.length - 1, indice));
+  card.forEach((sezione, posizione) => {
+    const attiva = posizione === passo;
+    if (attiva && sezione.hidden) {
+      sezione.hidden = false;
+      sezione.classList.remove('appare');
+      void sezione.offsetWidth;
+      sezione.classList.add('appare');
+    } else if (!attiva && !sezione.hidden) {
+      sezione.hidden = true;
+    }
+  });
+  aggiorna();
+}
+
 function aggiorna(toccato) {
   if (toccato) toccato.dataset.toccato = 'true';
   const ore = Number(f.ore.value), minuti = Number(f.minuti.value);
@@ -44,20 +65,14 @@ function aggiorna(toccato) {
     campo.setAttribute('aria-invalid', String(!valido));
     if (valido) campo.removeAttribute('aria-describedby'); else campo.setAttribute('aria-describedby', id);
   }
-  const gruppi = [['titolo','descrizione'],['data','ora'],['ore','minuti','distanza','battiti']];
-  const blocchi = gruppi.map(gruppo => gruppo.every(n => f[n].validity.valid));
+  const blocchi = GRUPPI.map(gruppo => gruppo.every(n => f[n].validity.valid));
   const prossimo = blocchi.indexOf(false);
-  const card = [byId('racconto'), byId('tempo'), byId('numeri')];
+  statoBlocchi = blocchi;
   for (const [i, sezione] of card.entries()) {
-    const visibile = i === 0 || blocchi[i - 1];
-    if (visibile && sezione.hidden) {
-      sezione.hidden = false;
-      sezione.classList.remove('appare');
-      void sezione.offsetWidth;
-      sezione.classList.add('appare');
-    } else if (!visibile && !sezione.hidden) {
-      sezione.hidden = true;
-    }
+    const avanti = sezione.querySelector('[data-avanti]');
+    if (avanti) avanti.disabled = !blocchi[i];
+    const indietro = sezione.querySelector('[data-indietro]');
+    if (indietro) indietro.hidden = i === 0;
   }
   for (const [i,link] of passi.entries()) {
     link.querySelector('[data-barra]').className = 'h-1.5 w-full rounded-full transition-colors ' +
@@ -68,7 +83,7 @@ function aggiorna(toccato) {
   }
   const stato = blocchi.filter(Boolean).length + ' di 3 completati';
   if (byId('progresso').textContent !== stato) byId('progresso').textContent = stato;
-  byId('scopri').hidden = !blocchi[1];
+  byId('scopri').hidden = passo !== 2;
   byId('scopri').disabled = prossimo !== -1;
   const livello = Number(f.sforzo.value), [nome, descrizione] = scala[livello - 1];
   f.sforzo.style.setProperty('--effort',colori[livello - 1]);
@@ -82,7 +97,25 @@ modulo.addEventListener('input', () => aggiorna());
 modulo.addEventListener('change', () => aggiorna());
 modulo.addEventListener('focusout', event => { if (campi.includes(event.target.name)) aggiorna(event.target); });
 window.addEventListener('pageshow', () => aggiorna());
+
+for (const [i, sezione] of card.entries()) {
+  const avanti = sezione.querySelector('[data-avanti]');
+  if (avanti) avanti.addEventListener('click', () => {
+    if (statoBlocchi[i]) { mostraPasso(i + 1); return; }
+    for (const nome of GRUPPI[i]) f[nome].dataset.toccato = 'true';
+    aggiorna();
+  });
+  const indietro = sezione.querySelector('[data-indietro]');
+  if (indietro) indietro.addEventListener('click', () => mostraPasso(i - 1));
+}
+for (const [i, link] of passi.entries()) {
+  link.addEventListener('click', event => {
+    event.preventDefault();
+    if (i === 0 || statoBlocchi.slice(0, i).every(Boolean)) mostraPasso(i);
+  });
+}
 aggiorna();
+mostraPasso(0);
 
 const vistaModulo = byId('vista-modulo');
 const vistaRisultato = byId('vista-risultato');
