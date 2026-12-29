@@ -10,14 +10,13 @@ const scala = [
   ['Estremamente facile', 'Movimenti leggeri e senza difficoltà. Hai ancora tanta energia.'],
   ['Molto facile', 'Movimenti facili e senza sforzo. Hai prestato più attenzione alla tecnica che alla forza.'],
   ['Facile', 'Sembrava quasi un riscaldamento. Avevi abbastanza fiato per sostenere una conversazione.'],
-  ['Piuttosto facile', 'Un allenamento intenso. Frequenza cardiaca elevata, ma hai ancora tanta energia.'],
+  ['Piuttosto facile', 'Un allenamento di media intensità. Il respiro è regolare e riusciresti ancora a parlare.'],
   ["Un po' difficile", 'Un allenamento intenso che ti ha lasciato un po’ senza fiato e adesso senti la stanchezza.'],
   ['Difficile', 'Un allenamento faticoso che ti ha messo alla prova. Hai i muscoli in fiamme e il respiro affannoso.'],
   ['Molto difficile', 'Un allenamento intenso. Il cuore batte forte e il respiro è affannoso. Non ce la fai più.'],
   ['Estremamente duro', 'Un allenamento estremo. Respiro affannoso, muscoli provati.'],
   ['Sforzo massimo', 'Hai dato davvero il massimo. Sei senza fiato e non hai più energie.'],
 ];
-const itNumero = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 2 });
 const errori = {
   titolo: 'Inserisci un titolo per l’allenamento.', descrizione: 'Aggiungi una breve descrizione.',
   data: 'Scegli la data dell’allenamento.', ora: 'Indica l’orario di inizio.',
@@ -27,7 +26,6 @@ const errori = {
 function aggiorna(toccato) {
   if (toccato) toccato.dataset.toccato = 'true';
   const ore = Number(f.ore.value), minuti = Number(f.minuti.value);
-  const durata = [ore ? ore + ' h' : '', minuti ? minuti + ' min' : ''].filter(Boolean).join(' ');
   for (const nome of campi) {
     const campo = f[nome];
     const vuoto = ['titolo','descrizione'].includes(nome) && !campo.value.trim();
@@ -46,8 +44,21 @@ function aggiorna(toccato) {
     campo.setAttribute('aria-invalid', String(!valido));
     if (valido) campo.removeAttribute('aria-describedby'); else campo.setAttribute('aria-describedby', id);
   }
-  const blocchi = [campi.slice(0,2),campi.slice(2,6),campi.slice(6)].map(gruppo => gruppo.every(n => f[n].validity.valid));
+  const gruppi = [['titolo','descrizione'],['data','ora'],['ore','minuti','distanza','battiti']];
+  const blocchi = gruppi.map(gruppo => gruppo.every(n => f[n].validity.valid));
   const prossimo = blocchi.indexOf(false);
+  const card = [byId('racconto'), byId('tempo'), byId('numeri')];
+  for (const [i, sezione] of card.entries()) {
+    const visibile = i === 0 || blocchi[i - 1];
+    if (visibile && sezione.hidden) {
+      sezione.hidden = false;
+      sezione.classList.remove('appare');
+      void sezione.offsetWidth;
+      sezione.classList.add('appare');
+    } else if (!visibile && !sezione.hidden) {
+      sezione.hidden = true;
+    }
+  }
   for (const [i,link] of passi.entries()) {
     link.querySelector('[data-barra]').className = 'h-1.5 w-full rounded-full transition-colors ' +
       (blocchi[i] ? 'bg-accent' : i === prossimo ? 'bg-[#ffb68f]' : 'bg-[#ededf2]');
@@ -57,10 +68,8 @@ function aggiorna(toccato) {
   }
   const stato = blocchi.filter(Boolean).length + ' di 3 completati';
   if (byId('progresso').textContent !== stato) byId('progresso').textContent = stato;
+  byId('scopri').hidden = !blocchi[1];
   byId('scopri').disabled = prossimo !== -1;
-  byId('submit-hint').hidden = prossimo === -1;
-  if (prossimo === -1) byId('scopri').removeAttribute('aria-describedby');
-  else byId('scopri').setAttribute('aria-describedby','submit-hint');
   const livello = Number(f.sforzo.value), [nome, descrizione] = scala[livello - 1];
   f.sforzo.style.setProperty('--effort',colori[livello - 1]);
   f.sforzo.setAttribute('aria-valuetext',livello + ' su 10: ' + nome);
@@ -68,12 +77,6 @@ function aggiorna(toccato) {
   byId('valore-sforzo').textContent = livello;
   byId('nome-sforzo').textContent = nome;
   byId('effort-description').textContent = descrizione;
-  byId('riepilogo-sforzo').textContent = livello + '/10';
-  byId('riepilogo-durata').textContent = f.ore.validity.valid && f.minuti.validity.valid ? durata : '—';
-  byId('riepilogo-distanza').textContent = f.distanza.validity.valid && f.distanza.value ? itNumero.format(f.distanza.valueAsNumber) + ' km' : '—';
-  const cuore = f.battiti.validity.valid && f.battiti.value;
-  byId('riga-battiti').hidden = !cuore;
-  byId('riepilogo-battiti').textContent = cuore ? Number(cuore) + ' bpm' : '';
 }
 modulo.addEventListener('input', () => aggiorna());
 modulo.addEventListener('change', () => aggiorna());
@@ -100,6 +103,22 @@ function mostraRisultato(brano, attivita, valori) {
   byId('perche').textContent = tema + atmosfera;
   byId('dati-attivita').hidden = !attivita;
   byId('dati-attivita').textContent = attivita ? `Attività: ${attivita}.` : '';
+  const parametri = brano.parametri || {};
+  const dettagliBrano = [
+    parametri.generi && parametri.generi.length ? `genere ${parametri.generi.join(', ')}` : '',
+    parametri.strumenti && parametri.strumenti.length ? `strumenti ${parametri.strumenti.join(', ')}` : '',
+    parametri.durata ? `durata ${parametri.durata}` : '',
+    parametri.anno ? `uscita ${parametri.anno}` : '',
+  ].filter(Boolean).join(' · ');
+  let rigaParametri = byId('dettagli-brano');
+  if (!rigaParametri) {
+    rigaParametri = document.createElement('p');
+    rigaParametri.id = 'dettagli-brano';
+    rigaParametri.className = 'mt-1 text-muted';
+    byId('dati-attivita').after(rigaParametri);
+  }
+  rigaParametri.hidden = !dettagliBrano;
+  rigaParametri.textContent = dettagliBrano ? `Brano: ${dettagliBrano}.` : '';
 
   const d = brano.spiegazione;
   const contenuto = byId('dettagli-punteggio');
@@ -124,17 +143,13 @@ function mostraRisultato(brano, attivita, valori) {
     }
     contenuto.append(ul);
   }
-  paragrafo(`${valori.totale} punti base`, '. La scala di progetto è su 100; oggi al massimo si possono ottenere 85 punti (il ritmo non dà punti).');
+  paragrafo(`${valori.totale} punti`, '. La scala è su 100: titolo e descrizione valgono 35 punti ciascuno, lo sforzo 30.');
   for (const [i, campo] of d.campi.entries()) {
-    paragrafo(`${campo.nome}:`, campo.valutato ? ` ${valori.campi[i]} / 27,50 punti.` : ' Non valutato: nessuna parola del dizionario.');
+    paragrafo(`${campo.nome}:`, campo.valutato ? ` ${valori.campi[i]} / 35,00 punti.` : ' Non valutato: nessuna parola del dizionario.');
     if (campo.righe.length) elenco(campo.righe.map(riga => `${riga.parole.join(', ')} → ${riga.tag} (${riga.presente ? 'presente' : 'assente'} nel brano).`));
   }
   if (d.solo_sforzo) paragrafo('', 'Nessun candidato con temi in comune: considero i brani con il tag dello sforzo, senza riassegnare i punti del testo.', 'note');
   paragrafo(`Sforzo ${d.sforzo}/10:`, ` ${valori.sforzo} / 30,00 punti. Il tag «${d.tag_sforzo}» è ${d.bonus ? 'presente' : 'assente'} nel brano.`);
-  const ritmo = d.ritmo;
-  const media = ritmo.velocita === null ? 'Per calcolare la media servono distanza e durata maggiori di zero.' : `Media: ${valori.velocita} km/h.`;
-  const sport = ritmo.sport ? `Sport rilevato dal testo: ${ritmo.sport}.` : ritmo.sport_ambiguo ? 'Il testo contiene più sport.' : 'Sport non riconosciuto.';
-  paragrafo('Ritmo:', ` non valutato (15 punti inattivi). ${media} ${sport} Manca un riferimento personale per lo sport; i battiti non entrano nel punteggio.`);
   const parita = d.pari === 1 ? 'non usati: nessun pari merito sul punteggio base.' : d.indizi_influenti ? `gli indizi hanno ristretto il pari merito (${d.pari} brani).` : `nessun vantaggio nello spareggio (${d.pari} brani in parità).`;
   paragrafo('Data e orario:', ` ${parita} Non danno punti.`);
   if (d.pari > 1) elenco(d.indizi.map(indizio => {
@@ -143,6 +158,7 @@ function mostraRisultato(brano, attivita, valori) {
     return `${indizio.criterio}: ${indizio.nome}, nessun riscontro nel titolo o nei tag.`;
   }));
   if (d.spareggio_id) paragrafo('', 'Dopo gli indizi restano più brani: vince il primo per ID, sempre nello stesso ordine.', 'note');
+  if (valori.dizionario) paragrafo('Catalogo:', ` ${valori.dizionario.brani} brani con atmosfere, generi, strumenti, durata e anno di uscita. Il dizionario conosce ${valori.dizionario.parole} parole per ${valori.dizionario.tag} tag; atmosfere, generi e strumenti entrano nello stesso confronto, con peso pieno per le atmosfere e 0,6 per generi e strumenti.`);
   paragrafo('', 'Le ripetizioni non aumentano il peso dello stesso tag all’interno di un campo. I valori a schermo sono arrotondati. Non vengono cercate parole nei testi delle canzoni.', 'note');
   byId('spiegazione').open = false;
   vistaModulo.hidden = true;

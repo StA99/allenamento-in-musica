@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from fastapi.testclient import TestClient
 
 from backend.main import crea_app
+from backend.dizionario import TAG_TESTO
 from backend.motore import Raccomandatore, carica_catalogo, estrai_tag, tag_dello_sforzo
 
 CATALOGO = [
@@ -20,12 +21,26 @@ class MotoreTest(unittest.TestCase):
         catalogo = [{"id": "a", "titolo": "Esempio", "tag": ["nature", "epic", "calm"]}]
         risultato = Raccomandatore(catalogo).raccomanda("Bosco bosco", "Epico", 3)
         campi = risultato["spiegazione"]["campi"]
-        self.assertAlmostEqual(campi[0]["punti"], 0.275 / sqrt(3))
-        self.assertAlmostEqual(campi[1]["punti"], 0.275 / sqrt(3))
-        self.assertAlmostEqual(risultato["punteggio"], .55 / sqrt(3) + .30)
+        self.assertAlmostEqual(campi[0]["punti"], 0.35 / sqrt(3))
+        self.assertAlmostEqual(campi[1]["punti"], 0.35 / sqrt(3))
+        self.assertAlmostEqual(risultato["punteggio"], .70 / sqrt(3) + .30)
+
+    def test_il_massimo_e_centopunti(self):
+        catalogo = [{"id": "a", "titolo": "Esempio", "tag": ["nature", "calm"],
+                     "atmosfere": ["nature", "calm"]}]
+        risultato = Raccomandatore(catalogo).raccomanda("Bosco tranquillo", "Tranquillo nel bosco", 3)
+        self.assertAlmostEqual(risultato["punteggio"], 1.0, places=5)
+        self.assertNotIn("ritmo", risultato["spiegazione"])
 
     def test_tokenizzazione(self):
         self.assertEqual(estrai_tag("BOSCO, finale epico!"), {"nature", "epic"})
+
+    def test_plurali_e_accenti(self):
+        self.assertEqual(estrai_tag("Sentieri tra i boschi"), {"nature"})
+        self.assertEqual(estrai_tag("Colline e salite"), {"nature", "powerful"})
+        self.assertEqual(estrai_tag("Corsa in città"), {"sport", "travel"})
+        self.assertEqual(estrai_tag("chitarra e batteria"), {"guitar", "drums"})
+        self.assertGreater(len(TAG_TESTO), 1000)
 
     def test_bordi_sforzo(self):
         self.assertEqual([tag_dello_sforzo(n) for n in (1, 4, 5, 6, 7, 10)],
@@ -47,11 +62,11 @@ class MotoreTest(unittest.TestCase):
 
     def test_solo_sforzo_e_nessun_risultato(self):
         motore = Raccomandatore(CATALOGO)
-        risultato = motore.raccomanda("", "in città", 8)
+        risultato = motore.raccomanda("", "parole a caso", 8)
         self.assertEqual(risultato["punteggio"], 0.30)
         self.assertTrue(risultato["spiegazione"]["solo_sforzo"])
         self.assertFalse(risultato["spiegazione"]["campi"][1]["valutato"])
-        self.assertIsNone(motore.raccomanda("in città", "", 5))
+        self.assertIsNone(motore.raccomanda("parole a caso", "", 5))
         self.assertIsNone(Raccomandatore([]).raccomanda("Bosco", "", 2))
 
     def test_se_non_ci_sono_corrispondenze_catalogo(self):
@@ -88,17 +103,6 @@ class MotoreTest(unittest.TestCase):
         self.assertEqual(risultato["spiegazione"]["indizi"][1]["fonte"], "tag del brano")
         self.assertEqual(motore.raccomanda("Bosco", "", 3, orario=time(4, 59))["id"], "a")
 
-    def test_velocita_non_entra_nella_classifica(self):
-        motore = Raccomandatore(CATALOGO)
-        rapida = motore.raccomanda("Corsa nel bosco", "", 3, distanza_km=10, durata_min=30)
-        lenta = motore.raccomanda("Corsa nel bosco", "", 3, distanza_km=5, durata_min=60)
-        self.assertEqual(rapida["id"], lenta["id"])
-        self.assertEqual(rapida["punteggio"], lenta["punteggio"])
-        self.assertEqual(rapida["spiegazione"]["ritmo"]["velocita"], 20)
-        self.assertEqual(rapida["spiegazione"]["ritmo"]["sport"], "corsa")
-        nullo = motore.raccomanda("Corsa e bici nel bosco", "", 3, distanza_km=0, durata_min=30)
-        self.assertIsNone(nullo["spiegazione"]["ritmo"]["velocita"])
-        self.assertTrue(nullo["spiegazione"]["ritmo"]["sport_ambiguo"])
 
     def test_importa_id_e_tag_su_colonne_multiple(self):
         with TemporaryDirectory() as temporanea:
@@ -111,9 +115,46 @@ class MotoreTest(unittest.TestCase):
                 encoding="utf-8")
             candidati, totale = carica_catalogo(cartella)
             self.assertEqual(totale, 2)
-            self.assertEqual(candidati[0]["titolo"], '"Sentiero"')
-            self.assertEqual(candidati[0]["tag"], ["calm", "nature"])
-            self.assertEqual(candidati[0]["url"], "https://www.jamendo.com/track/1")
+            brano = candidati[0]
+            self.assertEqual(brano["titolo"], '"Sentiero"')
+            self.assertEqual(brano["tag"], ["calm", "nature", "rock"])
+            self.assertEqual(brano["atmosfere"], ["calm", "nature"])
+            self.assertEqual(brano["generi"], ["rock"])
+            self.assertEqual(brano["url"], "https://www.jamendo.com/track/1")
+
+    def test_parametri_del_brano(self):
+        with TemporaryDirectory() as temporanea:
+            cartella = Path(temporanea)
+            (cartella / "raw_30s_cleantags_50artists.tsv").write_text(
+                "intestazione\ntrack_1\ta\tb\tx\t193.7\tgenre---folk\tmood/theme---calm\t"
+                "instrument---chitarra\tinstrument---violino\n", encoding="utf-8")
+            (cartella / "raw.meta.tsv").write_text(
+                'intestazione\ntrack_1\ta\tb\t"Sentiero"\tArtista\tAlbum\t2019-11-03\t'
+                'https://www.jamendo.com/track/1\n', encoding="utf-8")
+            brano, _ = carica_catalogo(cartella)
+            brano = brano[0]
+            self.assertEqual(brano["generi"], ["folk"])
+            self.assertEqual(brano["strumenti"], ["chitarra", "violino"])
+            self.assertEqual(brano["durata"], 194)
+            self.assertEqual(brano["anno"], 2019)
+            self.assertEqual(brano["mese"], 11)
+
+    def test_indizio_dalla_data_di_uscita(self):
+        catalogo = [{"id": "a", "titolo": "Tappeto", "tag": ["nature", "calm"],
+                     "atmosfere": ["nature", "calm"], "anno": 2019, "mese": 11},
+                    {"id": "b", "titolo": "Senza titolo", "tag": ["nature", "calm"],
+                     "atmosfere": ["nature", "calm"], "anno": 2019, "mese": 3}]
+        risultato = Raccomandatore(catalogo).raccomanda("Bosco", "", 3, data=date(2026, 11, 18))
+        self.assertEqual(risultato["id"], "a")
+        self.assertEqual(risultato["spiegazione"]["indizi"][0]["fonte"], "data di uscita del brano")
+
+    def test_corpus_attivita_quasi_sempre_valutato(self):
+        import json
+        for nome in ("corpus_attivita.json", "corpus_prova.json"):
+            attivita = json.loads(Path(__file__).with_name(nome).read_text(encoding="utf-8"))
+            campi = [estrai_tag(voce[campo]) for voce in attivita for campo in ("titolo", "descrizione")]
+            valutati = sum(bool(campi) for campi in campi)
+            self.assertGreaterEqual(valutati / len(campi), 0.95, nome)
 
 
 class WebTest(unittest.TestCase):
@@ -135,7 +176,8 @@ class WebTest(unittest.TestCase):
         risposta = self.client.post("/api/consiglio", json={"titolo": "Corsa nel bosco", "sforzo": "8"})
         self.assertEqual(risposta.status_code, 200)
         self.assertEqual(risposta.json()["brano"]["titolo"], "Sprint")
-        self.assertEqual(risposta.json()["brano"]["punteggio"], 0.494454364826)
+        self.assertAlmostEqual(risposta.json()["brano"]["punteggio"], 0.475, places=5)
+        self.assertEqual(risposta.json()["valori"]["dizionario"]["brani"], 2)
 
     def test_risultato_spiega_punti_e_campi_non_validi(self):
         dati = {"titolo": "Corsa nel bosco", "sforzo": "8", "data": "2026-02-30", "ora": "24:00",
@@ -143,14 +185,13 @@ class WebTest(unittest.TestCase):
         esito = self.client.post("/api/consiglio", json=dati).json()
         spiegazione = esito["brano"]["spiegazione"]
         self.assertFalse(spiegazione["campi"][1]["valutato"])
-        self.assertIsNone(spiegazione["ritmo"]["velocita"])
         self.assertEqual(esito["attivita"], "145 bpm")
 
-    def test_arrotondamento_riepilogo_come_prima(self):
-        dati = {"titolo": "Corsa nel bosco", "sforzo": "8", "distanza": "7.5", "minuti": "40"}
+    def test_riepilogo_attivita(self):
+        dati = {"titolo": "Corsa nel bosco", "sforzo": "8", "distanza": "7.5", "ore": "1", "minuti": "40"}
         esito = self.client.post("/api/consiglio", json=dati).json()
-        self.assertEqual(esito["brano"]["spiegazione"]["ritmo"]["velocita"], 11.25)
-        self.assertEqual(esito["valori"]["velocita"], "11,2")
+        self.assertEqual(esito["attivita"], "7,5 km · 1 h 40 min")
+        self.assertNotIn("velocita", esito["valori"])
 
     def test_input_non_valido(self):
         risposta = self.client.post("/api/consiglio", json={"sforzo": "11"}).json()

@@ -1525,9 +1525,13 @@
   inherits: false
 }
 
-/* Integrazione Flask: errori, punteggio, dati del catalogo e flusso senza JavaScript. */
+/* Integrazione Flask: errori, punteggio, dati del catalogo e passi del modulo. */
+.passo.appare { animation: passo-entra .38s cubic-bezier(.4, 0, .2, 1); }
+@keyframes passo-entra {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
 [hidden] { display: none !important; }
-#scopri:has(+ #submit-hint[hidden]) { margin-block-end: 0; }
 .errore { margin: .75rem 0; padding: .75rem 1rem; border: 1px solid #f4dccc; border-radius: .75rem; background: #fff5ee; color: #a92d21; }
 .spiegazione { margin-top: .75rem; padding: .25rem 1rem .5rem; border: 1px solid #e7e7ee; border-radius: 12px; background: white; font-size: .875rem; overflow-wrap: anywhere; }
 .spiegazione summary { cursor: pointer; padding: .5rem 0; font-weight: 700; color: var(--color-accent-text); }
