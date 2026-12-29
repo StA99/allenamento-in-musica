@@ -1,24 +1,17 @@
 """Importazione dei metadati e raccomandazione, senza dipendenze web."""
 import csv
 import re
+import unicodedata
 from urllib.parse import urlsplit
 
+import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 
+from .dizionario import NOMI_TAG, TAG_TESTO
 from .scarica_dati import CARTELLA
 
 PREFISSO = "mood/theme---"
-TAG_TESTO = {
-    "bosco": "nature", "boschi": "nature", "natura": "nature",
-    "epico": "epic", "epica": "epic", "epiche": "epic",
-    "tranquillo": "calm", "tranquilla": "calm", "relax": "relaxing",
-    "ripetute": "motivational", "motivazione": "motivational",
-}
-NOMI_TAG = {
-    "nature": "natura", "epic": "epico", "calm": "calmo",
-    "relaxing": "rilassante", "motivational": "motivante",
-    "positive": "positivo", "energetic": "energico",
-}
+CATEGORIE = {"mood/theme": "atmosfere", "genre": "generi", "instrument": "strumenti"}
 
 
 def leggi_tsv(percorso):
@@ -37,11 +30,24 @@ def link_jamendo(url):
     return parti._replace(scheme="https").geturl()
 
 
+def anno_e_mese(testo):
+    """Estrae anno e mese da una data di uscita come 2004-12-28 o 2004."""
+    parti = testo.split("-")
+    if len(parti) >= 2 and parti[0].isdigit() and parti[1].isdigit():
+        mese = int(parti[1])
+        if 1 <= mese <= 12:
+            return int(parti[0]), mese
+    if parti and parti[0].isdigit() and len(parti[0]) == 4:
+        return int(parti[0]), None
+    return None, None
+
+
 def carica_catalogo(cartella=CARTELLA):
     nomi = {}
     for riga in leggi_tsv(cartella / "raw.meta.tsv"):
         if len(riga) == 8 and riga[3].strip() and riga[4].strip():
-            nomi[riga[0]] = (riga[3], riga[4], link_jamendo(riga[7]))
+            anno, mese = anno_e_mese(riga[6].strip())
+            nomi[riga[0]] = (riga[3], riga[4], link_jamendo(riga[7]), anno, mese)
 
     catalogo = []
     totale = 0
@@ -49,18 +55,30 @@ def carica_catalogo(cartella=CARTELLA):
         if len(riga) < 5 or not riga[0].startswith("track_"):
             continue
         totale += 1
-        tag = sorted({valore[len(PREFISSO):] for valore in riga[5:]
-                      if valore.startswith(PREFISSO) and len(valore) > len(PREFISSO)})
+        categorie = {"atmosfere": set(), "generi": set(), "strumenti": set()}
+        for valore in riga[5:]:
+            categoria, _, nome_tag = valore.partition("---")
+            if nome_tag and categoria in CATEGORIE:
+                categorie[CATEGORIE[categoria]].add(nome_tag)
+        tag = sorted(set().union(*categorie.values()))
         if tag and riga[0] in nomi:
-            titolo, artista, url = nomi[riga[0]]
+            titolo, artista, url, anno, mese = nomi[riga[0]]
+            try:
+                durata = round(float(riga[4]))
+            except ValueError:
+                durata = None
             catalogo.append({"id": riga[0], "titolo": titolo, "artista": artista,
-                             "url": url, "tag": tag})
+                             "url": url, "tag": tag,
+                             "atmosfere": sorted(categorie["atmosfere"]),
+                             "generi": sorted(categorie["generi"]),
+                             "strumenti": sorted(categorie["strumenti"]),
+                             "durata": durata, "anno": anno, "mese": mese})
     if not catalogo:
         raise ValueError("Non ci sono brani con titolo, artista e tag di atmosfera.")
     return catalogo, totale
 
 
-PESO_CAMPO = 0.275
+PESO_CAMPO = 0.35
 PESO_SFORZO = 0.30
 MESI = (
     ("gennaio", "january"), ("febbraio", "february"), ("marzo",),
@@ -76,27 +94,36 @@ FASCE = (
     (22, "sera", {"sera", "evening", "tramonto", "sunset"}),
     (24, "notte", {"notte", "night", "midnight", "mezzanotte"}),
 )
-SPORT = {
-    "corsa": {"corsa", "correre", "jogging", "running"},
-    "ciclismo": {"bici", "bicicletta", "ciclismo", "mtb", "cycling"},
-    "camminata": {"camminata", "camminare", "trekking", "escursione", "hiking"},
-    "nuoto": {"nuoto", "nuotare", "swimming"},
-}
+DESINENZE = ("o", "a", "e", "i")
 
 
 def parole(testo):
-    # La lezione 1 usa re.findall; qui il pattern conserva il dizionario del prototipo.
-    return re.findall(r"[^\W\d_]+", testo.casefold())
+    # La lezione 1 usa re.findall; qui il pattern conserva il dizionario del prototipo
+    # e toglie gli accenti, così «città» e «citta» trovano la stessa parola.
+    senza_accenti = "".join(carattere for carattere in unicodedata.normalize("NFD", testo)
+                            if unicodedata.category(carattere) != "Mn")
+    return re.findall(r"[^\W\d_]+", senza_accenti.casefold())
+
+
+def parola_tag(parola):
+    """Cerca la parola nel dizionario; se manca prova le desinenze dei plurali."""
+    if parola in TAG_TESTO:
+        return TAG_TESTO[parola]
+    if len(parola) >= 5:
+        radice = parola[:-1]
+        for desinenza in DESINENZE:
+            candidata = radice + desinenza
+            if candidata in TAG_TESTO:
+                return TAG_TESTO[candidata]
+    return None
 
 
 def parole_per_tag(testo):
     gruppi = {}
     for parola in parole(testo):
-        if parola in TAG_TESTO:
-            tag = TAG_TESTO[parola]
-            if tag not in gruppi:
-                gruppi[tag] = set()
-            gruppi[tag].add(parola)
+        tag = parola_tag(parola)
+        if tag:
+            gruppi.setdefault(tag, set()).add(parola)
     return gruppi
 
 
@@ -112,16 +139,6 @@ def tag_dello_sforzo(sforzo):
     if sforzo <= 6:
         return "positive"
     return "energetic"
-
-
-def dati_ritmo(titolo, descrizione, distanza_km, durata_min):
-    token = set(parole(titolo) + parole(descrizione))
-    sport = [nome for nome, indizi in SPORT.items() if token & indizi]
-    velocita = None
-    if distanza_km is not None and durata_min and distanza_km > 0 and durata_min > 0:
-        velocita = distanza_km * 60 / durata_min
-    return {"sport": sport[0] if len(sport) == 1 else "", "velocita": velocita,
-            "sport_ambiguo": len(sport) > 1}
 
 
 def indizio(criterio, nome, indizi, parole_titolo, parole_tag):
@@ -142,6 +159,10 @@ def temporalita(brano, data, orario):
     else:
         nomi = MESI[data.month - 1]
         mese = indizio("Data", nomi[0], set(nomi), titolo_brano, tag_brano)
+        if not mese["parola"] and brano.get("mese") == data.month:
+            anno = f" {brano['anno']}" if brano.get("anno") else ""
+            mese = {"criterio": "Data", "nome": nomi[0],
+                    "parola": f"uscita a {nomi[0]}{anno}", "fonte": "data di uscita del brano"}
     if orario is None:
         fascia = indizio("Orario", "", set(), titolo_brano, tag_brano)
     else:
@@ -152,18 +173,31 @@ def temporalita(brano, data, orario):
     return [mese, fascia]
 
 
+def peso_tag(tag, atmosfere):
+    """Atmosfere contano 1, generi e strumenti 0,6: sono parametri più deboli."""
+    return 1.0 if tag in atmosfere else 0.6
+
+
 class Raccomandatore:
     def __init__(self, catalogo):
         self.catalogo = catalogo
         self.tag = [set(brano["tag"]) for brano in catalogo]
         self.vocabolario = sorted({tag for lista in self.tag for tag in lista} | set(TAG_TESTO.values()))
-        self.matrice = [self.vettore(lista) for lista in self.tag]
+        self.indice = {nome: posizione for posizione, nome in enumerate(self.vocabolario)}
+        self.matrice = np.zeros((len(catalogo), len(self.vocabolario)), dtype=np.float32)
+        for riga, brano in enumerate(catalogo):
+            atmosfere = set(brano.get("atmosfere", brano["tag"]))
+            for tag in brano["tag"]:
+                self.matrice[riga, self.indice[tag]] = peso_tag(tag, atmosfere)
 
     def vettore(self, tag):
-        return [int(nome in tag) for nome in self.vocabolario]
+        vettore = np.zeros(len(self.vocabolario), dtype=np.float32)
+        for nome in tag:
+            if nome in self.indice:
+                vettore[self.indice[nome]] = 1.0
+        return vettore
 
-    def raccomanda(self, titolo, descrizione, sforzo, *, data=None, orario=None,
-                  distanza_km=None, durata_min=None):
+    def raccomanda(self, titolo, descrizione, sforzo, *, data=None, orario=None):
         atmosfera = tag_dello_sforzo(sforzo)
         if not self.catalogo:
             return None
@@ -186,7 +220,7 @@ class Raccomandatore:
                 energia = PESO_SFORZO
             energie.append(energia)
             testo = PESO_CAMPO * (coseni[0, indice] + coseni[1, indice])
-            punteggi.append(round(testo + energia, 12))
+            punteggi.append(round(float(testo) + energia, 12))
 
         candidati = contestuali or per_sforzo
         if not candidati:
@@ -207,9 +241,9 @@ class Raccomandatore:
         _, _, indice = sorted(ordinamento)[0]
         tag_brano = self.tag[indice]
         campi_spiegati = [{
-            "nome": nome, "punti": PESO_CAMPO * coseni[riga, indice],
+            "nome": nome, "punti": PESO_CAMPO * float(coseni[riga, indice]),
             "valutato": bool(gruppi),
-            "righe": [{"parole": sorted(parole_tag), "tag": NOMI_TAG[tag],
+            "righe": [{"parole": sorted(parole_tag), "tag": NOMI_TAG.get(tag, tag),
                        "presente": tag in tag_brano} for tag, parole_tag in sorted(gruppi.items())],
         } for riga, (nome, gruppi) in enumerate(campi)]
         stesse_priorita = sum(n == priorita[indice] for n in priorita.values())
@@ -217,13 +251,19 @@ class Raccomandatore:
         for chiave, valore in self.catalogo[indice].items():
             risultato[chiave] = valore
         risultato["punteggio"] = massimo
-        risultato["tag_in_comune"] = [NOMI_TAG[tag] for tag in sorted(tag_brano & tag_richiesti)]
-        risultato["atmosfera"] = NOMI_TAG[atmosfera] if energie[indice] else ""
+        risultato["tag_in_comune"] = [NOMI_TAG.get(tag, tag) for tag in sorted(tag_brano & tag_richiesti)]
+        risultato["atmosfera"] = NOMI_TAG.get(atmosfera, atmosfera) if energie[indice] else ""
+        durata = self.catalogo[indice].get("durata")
+        risultato["parametri"] = {
+            "generi": [NOMI_TAG.get(tag, tag) for tag in self.catalogo[indice].get("generi", [])],
+            "strumenti": [NOMI_TAG.get(tag, tag) for tag in self.catalogo[indice].get("strumenti", [])],
+            "durata": f"{durata // 60}:{durata % 60:02d}" if durata else "",
+            "anno": self.catalogo[indice].get("anno") or "",
+        }
         risultato["spiegazione"] = {
             "campi": campi_spiegati, "sforzo": sforzo, "bonus": energie[indice],
-            "tag_sforzo": NOMI_TAG[atmosfera], "solo_sforzo": not contestuali,
+            "tag_sforzo": NOMI_TAG.get(atmosfera, atmosfera), "solo_sforzo": not contestuali,
             "tag_brano": [NOMI_TAG.get(tag, tag) for tag in sorted(tag_brano)],
-            "ritmo": dati_ritmo(titolo, descrizione, distanza_km, durata_min),
             "pari": len(pari), "indizi": spareggi[indice],
             "indizi_influenti": len(pari) > stesse_priorita, "spareggio_id": stesse_priorita > 1,
         }
